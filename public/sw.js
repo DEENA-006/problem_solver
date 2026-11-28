@@ -1,5 +1,5 @@
 /* STEM Tutor AI — Progressive Web App Service Worker */
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const SHELL_CACHE = `stem-tutor-shell-${CACHE_VERSION}`;
 const ASSET_CACHE = `stem-tutor-assets-${CACHE_VERSION}`;
 
@@ -8,10 +8,10 @@ const PRECACHE_URLS = [
   "/manifest.webmanifest",
   "/favicon.png",
   "/favicon.ico",
-  "/pwa-assets/icon-192.png?v=2",
-  "/pwa-assets/icon-512.png?v=2",
-  "/pwa-assets/icon-maskable-512.png?v=2",
-  "/pwa-assets/apple-touch-icon.png?v=2",
+  "/pwa-assets/icon-192.png?v=3",
+  "/pwa-assets/icon-512.png?v=3",
+  "/pwa-assets/icon-maskable-512.png?v=3",
+  "/pwa-assets/apple-touch-icon.png?v=3",
 ];
 
 self.addEventListener("install", (event) => {

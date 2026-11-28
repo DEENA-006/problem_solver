@@ -56,7 +56,16 @@ _SIDEBAR_CSS = """
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  overflow: hidden;
+  padding: 0;
   box-shadow: 0 2px 10px rgba(66, 133, 244, 0.18);
+}
+
+.sb-brand-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .sb-brand-copy {
@@ -778,17 +787,7 @@ _SIDEBAR_HTML = """
   <div class="sb-top">
     <div class="sb-brand">
       <div class="sb-brand-mark" aria-hidden="true">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
-          <defs>
-            <linearGradient id="ccSpark" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#4285F4"/>
-              <stop offset="48%" stop-color="#9B72CB"/>
-              <stop offset="82%" stop-color="#D96570"/>
-              <stop offset="100%" stop-color="#38BDF8"/>
-            </linearGradient>
-          </defs>
-          <path d="M12 1.5C12.35 7.4 16.6 11.65 22.5 12C16.6 12.35 12.35 16.6 12 22.5C11.65 16.6 7.4 12.35 1.5 12C7.4 11.65 11.65 7.4 12 1.5Z" fill="url(#ccSpark)"/>
-        </svg>
+        <img id="sb-brand-img" class="sb-brand-img" alt="STEM Tutor" />
       </div>
       <div class="sb-brand-copy">
         <span class="sb-brand-title">STEM Tutor</span>
@@ -929,6 +928,11 @@ export default function (component) {
 
   const root = parentElement.querySelector("#sb-root");
   if (!root) return;
+
+  const brandImg = root.querySelector("#sb-brand-img");
+  if (brandImg && data.brandIconUrl) {
+    brandImg.src = data.brandIconUrl;
+  }
 
   const newBtn = root.querySelector("#sb-new-chat");
   const searchInput = root.querySelector("#sb-search-input");

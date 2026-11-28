@@ -90,6 +90,7 @@ _APP_ICON_PATH = os.path.join(
     "icons",
     "icon-192.png",
 )
+_ASSISTANT_AVATAR = _APP_ICON_PATH if os.path.isfile(_APP_ICON_PATH) else GEMINI_AVATAR_SVG
 
 st.set_page_config(
     page_title="STEM Tutor — AI Learning Studio",
@@ -1501,6 +1502,7 @@ sidebar_payload = {
     "hasMessages": bool(st.session_state.messages),
     "exportMarkdown": export_markdown_notes() if st.session_state.messages else "",
     "exportFilename": f"STEM_Notes_{time.strftime('%Y%m%d_%H%M')}.md",
+    "brandIconUrl": _HERO_ICON_DATA_URI,
     "account": _sb_account,
     "gems": [{"key": k, "label": lbl} for k, (lbl, _) in SUBJECT_GEMS.items()],
     "conversations": [
@@ -1616,7 +1618,7 @@ if not st.session_state.messages and not st.session_state.pending_prompt:
 else:
     # ── Render Chat Transcript ──
     for i, msg in enumerate(st.session_state.messages):
-        avatar_svg = USER_AVATAR_SVG if msg["role"] == "user" else GEMINI_AVATAR_SVG
+        avatar_svg = USER_AVATAR_SVG if msg["role"] == "user" else _ASSISTANT_AVATAR
         with st.chat_message(msg["role"], avatar=avatar_svg):
             if msg.get("image_bytes"):
                 st.image(msg["image_bytes"], width=260, alt="Attached STEM problem image")
@@ -1709,7 +1711,7 @@ if prompt_text:
         contents.append(Image.open(io.BytesIO(uploaded_img_bytes)))
     contents.append(context_prompt)
 
-    with st.chat_message("assistant", avatar=GEMINI_AVATAR_SVG):
+    with st.chat_message("assistant", avatar=_ASSISTANT_AVATAR):
         thinking_slot = st.empty()
         thinking_slot.html(render_gemini_thinking_artwork("Analyzing your STEM problem…"))
 
