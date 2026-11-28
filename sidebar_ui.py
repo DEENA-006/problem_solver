@@ -1,0 +1,1167 @@
+"""Polished glassmorphic AI sidebar built with Streamlit Custom Components v2."""
+
+from __future__ import annotations
+
+import streamlit as st
+
+_SIDEBAR_CSS = """
+:host {
+  display: block;
+  width: 100%;
+  font-family: var(--st-font, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  color: #E3E3E3;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+.sb-shell {
+  height: calc(100dvh - 3.6rem);
+  min-height: 450px;
+  max-height: calc(100dvh - 3.6rem);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 1px 4px;
+  color: #E3E3E3;
+  user-select: none;
+}
+
+.sb-top {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+/* ── Brand Card ── */
+.sb-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(66, 133, 244, 0.12) 0%, rgba(155, 114, 203, 0.08) 60%, rgba(56, 189, 248, 0.06) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.sb-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(19, 19, 20, 0.88);
+  border: 1px solid rgba(138, 180, 248, 0.3);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(66, 133, 244, 0.18);
+}
+
+.sb-brand-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.sb-brand-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #F1F5F9;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.sb-brand-sub {
+  font-size: 11px;
+  color: #9AA0A6;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-brand-pill {
+  font-size: 10px;
+  font-weight: 600;
+  color: #C2E7FF;
+  background: rgba(66, 133, 244, 0.18);
+  border: 1px solid rgba(138, 180, 248, 0.3);
+  padding: 2px 8px;
+  border-radius: 9999px;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+/* ── Primary New Chat Button ── */
+.sb-new-btn {
+  width: 100%;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(66, 133, 244, 0.18), rgba(155, 114, 203, 0.14));
+  border: 1px solid rgba(138, 180, 248, 0.3);
+  color: #E8F0FE;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 150ms ease, border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.sb-new-btn:hover {
+  background: linear-gradient(135deg, rgba(66, 133, 244, 0.28), rgba(155, 114, 203, 0.22));
+  border-color: rgba(138, 180, 248, 0.58);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(66, 133, 244, 0.18);
+}
+
+.sb-new-btn:active {
+  transform: scale(0.985);
+}
+
+.sb-new-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sb-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 600;
+  color: #C2E7FF;
+}
+
+/* ── Search Box ── */
+.sb-search-wrap {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sb-search-wrap:focus-within {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(138, 180, 248, 0.48);
+  box-shadow: 0 0 0 2px rgba(66, 133, 244, 0.16);
+}
+
+.sb-search-icon {
+  color: #747775;
+  flex-shrink: 0;
+  display: flex;
+}
+
+.sb-search-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #E3E3E3;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.sb-search-input::placeholder {
+  color: #747775;
+}
+
+.sb-search-clear {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #9AA0A6;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.sb-search-clear:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #E3E3E3;
+}
+
+.sb-search-clear[hidden] {
+  display: none;
+}
+
+/* ── Section Header ── */
+.sb-sec-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 3px 0;
+}
+
+.sb-sec-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #747775;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.sb-sec-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #9AA0A6;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 1px 7px;
+  border-radius: 9999px;
+}
+
+.sb-sec-badge.accent {
+  color: #C2E7FF;
+  background: rgba(66, 133, 244, 0.16);
+  border-color: rgba(138, 180, 248, 0.25);
+}
+
+/* ── STEM Gems 2x2 Equal Grid ── */
+.sb-gems-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.sb-gem-btn {
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #CBD5E1;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease, color 140ms ease;
+}
+
+.sb-gem-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(138, 180, 248, 0.35);
+  color: #F8FAFC;
+  transform: translateY(-1px);
+}
+
+.sb-gem-btn.active {
+  background: rgba(66, 133, 244, 0.16);
+  border-color: rgba(138, 180, 248, 0.5);
+  color: #E8F0FE;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.sb-gem-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sb-gem-ico.math { background: rgba(99, 102, 241, 0.16); color: #A5B4FC; }
+.sb-gem-ico.physics { background: rgba(34, 211, 238, 0.15); color: #67E8F9; }
+.sb-gem-ico.cs { background: rgba(16, 185, 129, 0.15); color: #6EE7B7; }
+.sb-gem-ico.chem_bio { background: rgba(245, 158, 11, 0.15); color: #FCD34D; }
+
+.sb-gem-lbl {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-gem-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #8AB4F8;
+  box-shadow: 0 0 6px #8AB4F8;
+  flex-shrink: 0;
+}
+
+/* ── Scrollable Thread History ── */
+.sb-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.sb-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.sb-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+}
+
+.sb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sb-thread-row {
+  position: relative;
+  height: 34px;
+  padding: 0 6px 0 9px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #B4B8BE;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.sb-thread-row:hover {
+  background: rgba(255, 255, 255, 0.055);
+  color: #F1F5F9;
+}
+
+.sb-thread-row.active {
+  background: rgba(138, 180, 248, 0.14);
+  border-color: rgba(138, 180, 248, 0.24);
+  color: #E8F0FE;
+  font-weight: 500;
+}
+
+.sb-thread-row.active::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #4285F4, #38BDF8);
+}
+
+.sb-thread-ico {
+  flex-shrink: 0;
+  color: inherit;
+  opacity: 0.72;
+  display: flex;
+}
+
+.sb-thread-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.sb-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  flex-shrink: 0;
+}
+
+.sb-thread-row:hover .sb-row-actions,
+.sb-thread-row:focus-within .sb-row-actions,
+.sb-thread-row.active .sb-row-actions {
+  opacity: 1;
+}
+
+.sb-icon-act {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8E918F;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.sb-icon-act:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #E3E3E3;
+}
+
+.sb-icon-act.pinned {
+  color: #8AB4F8;
+  opacity: 1;
+}
+
+.sb-icon-act.del:hover {
+  background: rgba(242, 139, 130, 0.16);
+  color: #F28B82;
+}
+
+/* ── Empty Card ── */
+.sb-empty-card {
+  margin-top: 2px;
+  padding: 18px 12px;
+  border-radius: 13px;
+  border: 1px dashed rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.sb-empty-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(66, 133, 244, 0.12);
+  color: #8AB4F8;
+  display: grid;
+  place-items: center;
+}
+
+.sb-empty-t {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: #CBD5E1;
+}
+
+.sb-empty-s {
+  font-size: 11.5px;
+  color: #747775;
+  line-height: 1.45;
+}
+
+/* ── Bottom Docked Footer ── */
+.sb-bottom {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Settings Panel */
+.sb-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.sb-settings-panel[hidden] {
+  display: none;
+}
+
+.sb-ctrl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sb-ctrl-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #8E918F;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding-left: 2px;
+}
+
+.sb-seg-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.sb-seg-2x2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.sb-seg-btn {
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #9AA0A6;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.sb-seg-btn:hover {
+  color: #E3E3E3;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sb-seg-btn.active {
+  background: rgba(138, 180, 248, 0.2);
+  color: #E8F0FE;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(138, 180, 248, 0.3);
+}
+
+.sb-model-btn {
+  height: 27px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #9AA0A6;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 130ms ease;
+}
+
+.sb-model-btn:hover {
+  color: #E3E3E3;
+  border-color: rgba(138, 180, 248, 0.3);
+}
+
+.sb-model-btn.active {
+  background: rgba(66, 133, 244, 0.18);
+  border-color: rgba(138, 180, 248, 0.45);
+  color: #C2E7FF;
+  font-weight: 600;
+}
+
+/* Toolkit 2-Button Row */
+.sb-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.sb-tool-btn {
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #CBD5E1;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sb-tool-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(138, 180, 248, 0.38);
+  color: #F8FAFC;
+}
+
+.sb-tool-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* Workspace Account / Settings Footer */
+.sb-account {
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #E3E3E3;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sb-account:hover,
+.sb-account.open {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(138, 180, 248, 0.32);
+}
+
+.sb-acc-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #4285F4, #9B72CB, #38BDF8);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.sb-acc-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sb-acc-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #F1F5F9;
+  line-height: 1.2;
+}
+
+.sb-acc-detail {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: #9AA0A6;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34D399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.7);
+  flex-shrink: 0;
+}
+
+.sb-acc-chev {
+  color: #9AA0A6;
+  flex-shrink: 0;
+  display: flex;
+  transition: transform 180ms ease;
+}
+
+.sb-account.open .sb-acc-chev {
+  transform: rotate(180deg);
+  color: #8AB4F8;
+}
+
+button:focus-visible, input:focus-visible {
+  outline: 2px solid #8AB4F8;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+"""
+
+_SIDEBAR_HTML = """
+<div id="sb-root" class="sb-shell">
+  <div class="sb-top">
+    <div class="sb-brand">
+      <div class="sb-brand-mark" aria-hidden="true">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
+          <defs>
+            <linearGradient id="ccSpark" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#4285F4"/>
+              <stop offset="48%" stop-color="#9B72CB"/>
+              <stop offset="82%" stop-color="#D96570"/>
+              <stop offset="100%" stop-color="#38BDF8"/>
+            </linearGradient>
+          </defs>
+          <path d="M12 1.5C12.35 7.4 16.6 11.65 22.5 12C16.6 12.35 12.35 16.6 12 22.5C11.65 16.6 7.4 12.35 1.5 12C7.4 11.65 11.65 7.4 12 1.5Z" fill="url(#ccSpark)"/>
+        </svg>
+      </div>
+      <div class="sb-brand-copy">
+        <span class="sb-brand-title">STEM Tutor</span>
+        <span class="sb-brand-sub">AI Learning Studio</span>
+      </div>
+      <span class="sb-brand-pill">Studio</span>
+    </div>
+
+    <button id="sb-new-chat" type="button" class="sb-new-btn">
+      <span class="sb-new-left">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+          <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>
+        </svg>
+        <span>New chat</span>
+      </span>
+      <span class="sb-kbd" aria-hidden="true">+</span>
+    </button>
+
+    <div class="sb-search-wrap">
+      <span class="sb-search-icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+      </span>
+      <input id="sb-search-input" class="sb-search-input" type="search" placeholder="Search chats…" aria-label="Search conversations" />
+      <button id="sb-search-clear" class="sb-search-clear" type="button" aria-label="Clear search" hidden>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="sb-sec-hdr">
+      <span class="sb-sec-title">STEM Gems</span>
+      <span id="sb-gem-badge" class="sb-sec-badge accent">All STEM</span>
+    </div>
+    <div id="sb-gems-grid" class="sb-gems-grid"></div>
+  </div>
+
+  <div id="sb-scroll" class="sb-scroll" role="region" aria-label="Conversations"></div>
+
+  <div class="sb-bottom">
+    <div id="sb-settings-panel" class="sb-settings-panel" hidden>
+      <div class="sb-ctrl-group">
+        <span class="sb-ctrl-label">Academic level</span>
+        <div id="sb-level-seg" class="sb-seg-3"></div>
+      </div>
+      <div class="sb-ctrl-group">
+        <span class="sb-ctrl-label">Teaching style</span>
+        <div id="sb-style-seg" class="sb-seg-3"></div>
+      </div>
+      <div class="sb-ctrl-group">
+        <span class="sb-ctrl-label">AI Model</span>
+        <div id="sb-model-seg" class="sb-seg-2x2"></div>
+      </div>
+    </div>
+
+    <div class="sb-tools-grid">
+      <button id="sb-formulas-btn" type="button" class="sb-tool-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 4H6l7 8-7 8h12"/>
+        </svg>
+        <span>Formulas</span>
+      </button>
+      <button id="sb-export-btn" type="button" class="sb-tool-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Export .md</span>
+      </button>
+    </div>
+
+    <button id="sb-account-btn" type="button" class="sb-account" aria-expanded="false">
+      <div class="sb-acc-avatar" aria-hidden="true">S</div>
+      <div class="sb-acc-copy">
+        <span class="sb-acc-name">Student Workspace</span>
+        <span class="sb-acc-detail">
+          <span class="sb-live-dot" aria-hidden="true"></span>
+          <span id="sb-acc-summary">Gemini 3.5 Flash · Undergraduate</span>
+        </span>
+      </div>
+      <span class="sb-acc-chev" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m18 15-6-6-6 6"/>
+        </svg>
+      </span>
+    </button>
+  </div>
+</div>
+"""
+
+_SIDEBAR_JS = """
+const uiStateByRoot = new WeakMap();
+
+const GEM_ICONS = {
+  math: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l7 8-7 8h12"/></svg>',
+  physics: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(35 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-35 12 12)"/></svg>',
+  cs: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+  chem_bio: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/></svg>',
+};
+
+const ICON_CHAT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+const ICON_PIN = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+const ICON_TRASH = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
+function makeSvg(svgMarkup) {
+  const wrap = document.createElement("span");
+  wrap.innerHTML = svgMarkup;
+  return wrap.firstElementChild;
+}
+
+export default function (component) {
+  const { data, parentElement, setTriggerValue } = component;
+  if (!data || !parentElement) return;
+
+  let ui = uiStateByRoot.get(parentElement);
+  if (!ui) {
+    ui = { search: "", settingsOpen: false };
+    uiStateByRoot.set(parentElement, ui);
+  }
+  ui.data = data;
+
+  const emit = (type, payload = null) => {
+    setTriggerValue("action", {
+      type,
+      payload,
+      nonce: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    });
+  };
+
+  const root = parentElement.querySelector("#sb-root");
+  if (!root) return;
+
+  const newBtn = root.querySelector("#sb-new-chat");
+  const searchInput = root.querySelector("#sb-search-input");
+  const searchClear = root.querySelector("#sb-search-clear");
+  const gemBadge = root.querySelector("#sb-gem-badge");
+  const gemsGrid = root.querySelector("#sb-gems-grid");
+  const scrollBox = root.querySelector("#sb-scroll");
+  const settingsPanel = root.querySelector("#sb-settings-panel");
+  const levelSeg = root.querySelector("#sb-level-seg");
+  const styleSeg = root.querySelector("#sb-style-seg");
+  const modelSeg = root.querySelector("#sb-model-seg");
+  const formulasBtn = root.querySelector("#sb-formulas-btn");
+  const exportBtn = root.querySelector("#sb-export-btn");
+  const accountBtn = root.querySelector("#sb-account-btn");
+  const accSummary = root.querySelector("#sb-acc-summary");
+
+  newBtn.onclick = () => emit("new_chat");
+  formulasBtn.onclick = () => emit("open_formulas");
+
+  exportBtn.disabled = !data.hasMessages;
+  exportBtn.title = data.hasMessages ? "Download study notes as Markdown" : "Send a message first to export notes";
+  exportBtn.onclick = () => {
+    if (!ui.data?.exportMarkdown) return;
+    const blob = new Blob([ui.data.exportMarkdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = ui.data.exportFilename || "STEM_Study_Notes.md";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const syncSettingsVisibility = () => {
+    settingsPanel.hidden = !ui.settingsOpen;
+    accountBtn.classList.toggle("open", ui.settingsOpen);
+    accountBtn.setAttribute("aria-expanded", ui.settingsOpen ? "true" : "false");
+  };
+  accountBtn.onclick = () => {
+    ui.settingsOpen = !ui.settingsOpen;
+    syncSettingsVisibility();
+  };
+  syncSettingsVisibility();
+
+  // Render STEM Gems
+  const gems = data.gems || [];
+  const activeGem = gems.find((g) => g.key === data.subjectFocus);
+  gemBadge.textContent = activeGem ? activeGem.label : "All STEM";
+  gemsGrid.innerHTML = "";
+  for (const gem of gems) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sb-gem-btn" + (gem.key === data.subjectFocus ? " active" : "");
+
+    const ico = document.createElement("span");
+    ico.className = `sb-gem-ico ${gem.key}`;
+    ico.setAttribute("aria-hidden", "true");
+    ico.appendChild(makeSvg(GEM_ICONS[gem.key] || ICON_CHAT));
+
+    const lbl = document.createElement("span");
+    lbl.className = "sb-gem-lbl";
+    lbl.textContent = gem.label;
+
+    btn.appendChild(ico);
+    btn.appendChild(lbl);
+
+    if (gem.key === data.subjectFocus) {
+      const dot = document.createElement("span");
+      dot.className = "sb-gem-dot";
+      dot.setAttribute("aria-hidden", "true");
+      btn.appendChild(dot);
+    }
+
+    btn.onclick = () => emit("toggle_gem", gem.key);
+    gemsGrid.appendChild(btn);
+  }
+
+  // Render Thread List
+  const renderThreads = () => {
+    const q = (ui.search || "").trim().toLowerCase();
+    const allThreads = ui.data?.conversations || [];
+    const filtered = q ? allThreads.filter((t) => (t.title || "").toLowerCase().includes(q)) : allThreads;
+
+    scrollBox.innerHTML = "";
+    searchClear.hidden = !ui.search;
+
+    const hdr = document.createElement("div");
+    hdr.className = "sb-sec-hdr";
+    const hdrTitle = document.createElement("span");
+    hdrTitle.className = "sb-sec-title";
+    hdrTitle.textContent = q ? "Search results" : "Recent chats";
+    const hdrCount = document.createElement("span");
+    hdrCount.className = "sb-sec-badge";
+    hdrCount.textContent = String(filtered.length);
+    hdr.appendChild(hdrTitle);
+    hdr.appendChild(hdrCount);
+    scrollBox.appendChild(hdr);
+
+    if (filtered.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "sb-empty-card";
+
+      const eIco = document.createElement("div");
+      eIco.className = "sb-empty-ico";
+      eIco.setAttribute("aria-hidden", "true");
+      eIco.appendChild(makeSvg(ICON_CHAT));
+
+      const eTitle = document.createElement("div");
+      eTitle.className = "sb-empty-t";
+      eTitle.textContent = q ? "No matching chats" : "No conversations yet";
+
+      const eSub = document.createElement("div");
+      eSub.className = "sb-empty-s";
+      eSub.textContent = q
+        ? "Try another keyword or clear search."
+        : "Ask any STEM question or pick a Gem above.";
+
+      empty.appendChild(eIco);
+      empty.appendChild(eTitle);
+      empty.appendChild(eSub);
+      scrollBox.appendChild(empty);
+      return;
+    }
+
+    const pinned = filtered.filter((t) => t.pinned);
+    const recent = filtered.filter((t) => !t.pinned);
+
+    const appendGroup = (groupLabel, list) => {
+      if (!list.length) return;
+      const grp = document.createElement("div");
+      grp.className = "sb-group";
+
+      if (groupLabel) {
+        const gHdr = document.createElement("div");
+        gHdr.className = "sb-sec-hdr";
+        const gTitle = document.createElement("span");
+        gTitle.className = "sb-sec-title";
+        gTitle.textContent = groupLabel;
+        gHdr.appendChild(gTitle);
+        grp.appendChild(gHdr);
+      }
+
+      for (const conv of list) {
+        const isActive = conv.id === ui.data.currentConvId;
+        const row = document.createElement("div");
+        row.className = "sb-thread-row" + (isActive ? " active" : "");
+        row.setAttribute("role", "button");
+        row.tabIndex = 0;
+
+        const rIco = document.createElement("span");
+        rIco.className = "sb-thread-ico";
+        rIco.setAttribute("aria-hidden", "true");
+        rIco.appendChild(makeSvg(conv.pinned ? ICON_PIN : ICON_CHAT));
+
+        const rTitle = document.createElement("span");
+        rTitle.className = "sb-thread-title";
+        rTitle.textContent = conv.title || "Untitled STEM chat";
+        rTitle.title = conv.title || "Untitled STEM chat";
+
+        const acts = document.createElement("div");
+        acts.className = "sb-row-actions";
+
+        const pinBtn = document.createElement("button");
+        pinBtn.type = "button";
+        pinBtn.className = "sb-icon-act" + (conv.pinned ? " pinned" : "");
+        pinBtn.title = conv.pinned ? "Unpin chat" : "Pin chat";
+        pinBtn.setAttribute("aria-label", conv.pinned ? "Unpin chat" : "Pin chat");
+        pinBtn.appendChild(makeSvg(ICON_PIN));
+        pinBtn.onclick = (e) => {
+          e.stopPropagation();
+          emit("pin_conv", conv.id);
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "sb-icon-act del";
+        delBtn.title = "Delete chat";
+        delBtn.setAttribute("aria-label", "Delete chat");
+        delBtn.appendChild(makeSvg(ICON_TRASH));
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          emit("delete_conv", conv.id);
+        };
+
+        acts.appendChild(pinBtn);
+        acts.appendChild(delBtn);
+
+        row.appendChild(rIco);
+        row.appendChild(rTitle);
+        row.appendChild(acts);
+
+        row.onclick = () => emit("select_conv", conv.id);
+        row.onkeydown = (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            emit("select_conv", conv.id);
+          }
+        };
+
+        grp.appendChild(row);
+      }
+      scrollBox.appendChild(grp);
+    };
+
+    if (pinned.length) {
+      appendGroup("Pinned", pinned);
+      appendGroup(recent.length ? "History" : null, recent);
+    } else {
+      appendGroup(null, recent);
+    }
+  };
+
+  if (searchInput.value !== ui.search) {
+    searchInput.value = ui.search;
+  }
+  searchInput.oninput = (e) => {
+    ui.search = e.target.value;
+    renderThreads();
+  };
+  searchClear.onclick = () => {
+    ui.search = "";
+    searchInput.value = "";
+    searchInput.focus();
+    renderThreads();
+  };
+  renderThreads();
+
+  // Render Level, Style & Model Controls inside Bottom Drawer
+  levelSeg.innerHTML = "";
+  for (const lvl of data.levels || []) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sb-seg-btn" + (lvl.value === data.tutorLevel ? " active" : "");
+    b.textContent = lvl.short;
+    b.title = lvl.value;
+    b.onclick = () => emit("set_level", lvl.value);
+    levelSeg.appendChild(b);
+  }
+
+  styleSeg.innerHTML = "";
+  for (const stItem of data.styles || []) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sb-seg-btn" + (stItem.value === data.tutorStyle ? " active" : "");
+    b.textContent = stItem.short;
+    b.title = stItem.value;
+    b.onclick = () => emit("set_style", stItem.value);
+    styleSeg.appendChild(b);
+  }
+
+  modelSeg.innerHTML = "";
+  for (const mdl of data.models || []) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sb-model-btn" + (mdl.id === data.activeModel ? " active" : "");
+    b.textContent = mdl.short;
+    b.title = mdl.label;
+    b.onclick = () => emit("set_model", mdl.id);
+    modelSeg.appendChild(b);
+  }
+
+  const activeModelObj = (data.models || []).find((m) => m.id === data.activeModel);
+  const modelText = activeModelObj ? (activeModelObj.workspace || activeModelObj.label) : data.activeModel;
+  accSummary.textContent = `${modelText} · ${data.tutorLevel}`;
+}
+"""
+
+
+_REGISTERED_BY_REGISTRY: dict[int, object] = {}
+
+
+def _get_sidebar_component():
+    """Register the CCv2 sidebar component once per active Streamlit runtime registry."""
+    from streamlit.runtime import Runtime
+
+    reg_id = id(Runtime.instance().bidi_component_registry) if Runtime.exists() else 0
+    if reg_id not in _REGISTERED_BY_REGISTRY:
+        _REGISTERED_BY_REGISTRY[reg_id] = st.components.v2.component(
+            "stem_gemini_sidebar",
+            html=_SIDEBAR_HTML,
+            css=_SIDEBAR_CSS,
+            js=_SIDEBAR_JS,
+        )
+    return _REGISTERED_BY_REGISTRY[reg_id]
+
+
+def render_sidebar(sidebar_data: dict):
+    """Mount the glassmorphic sidebar component and return its event result."""
+    comp = _get_sidebar_component()
+    return comp(
+        key="stem_gemini_sidebar",
+        data=sidebar_data,
+        on_action_change=lambda: None,
+    )

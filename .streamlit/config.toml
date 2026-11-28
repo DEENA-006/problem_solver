@@ -1,7 +1,30 @@
+[server]
+enableStaticServing = true
+
 [theme]
 base = "dark"
-primaryColor = "#6366f1"
-backgroundColor = "#0a0a0f"
-secondaryBackgroundColor = "#111118"
-textColor = "#f1f5f9"
-font = "sans serif"
+primaryColor = "#4285F4"
+backgroundColor = "#131314"
+secondaryBackgroundColor = "#1E1F20"
+codeBackgroundColor = "#1A1B1E"
+textColor = "#E3E3E3"
+linkColor = "#8AB4F8"
+borderColor = "#333537"
+showWidgetBorder = false
+showSidebarBorder = false
+baseRadius = "12px"
+buttonRadius = "12px"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+codeFontSize = "0.85rem"
+codeTextColor = "#E3E3E3"
+baseFontSize = 15
+linkUnderline = false
+
+[theme.sidebar]
+backgroundColor = "#1E1F20"
+secondaryBackgroundColor = "#282A2C"
+codeBackgroundColor = "#131314"
+textColor = "#E3E3E3"
+borderColor = "#2E3033"
+primaryColor = "#4285F4"

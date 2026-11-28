@@ -1,0 +1,48 @@
+{
+  "id": "/",
+  "name": "STEM Tutor — AI Learning Studio",
+  "short_name": "STEM Tutor",
+  "description": "Personal AI STEM tutor for Mathematics, Physics, Programming, Chemistry, and Biology with step-by-step LaTeX derivations and code explanations.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#131314",
+  "theme_color": "#131314",
+  "categories": ["education", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/pwa-assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-assets/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New STEM Problem",
+      "short_name": "New Chat",
+      "description": "Open STEM Tutor and start a new problem",
+      "url": "/",
+      "icons": [
+        {
+          "src": "/pwa-assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
