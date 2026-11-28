@@ -26,8 +26,10 @@ _PWA_HEAD_INJECT = """
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="STEM Tutor" />
-    <link rel="apple-touch-icon" href="/pwa-assets/apple-touch-icon.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-assets/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/pwa-assets/apple-touch-icon.png?v=2" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=2" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-assets/icon-192.png?v=2" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-assets/icon-512.png?v=2" />
     <script>
       (function () {
         if (window.__stemPwaBootstrapped) return;
@@ -85,7 +87,7 @@ def _inject_pwa_head(html_bytes: bytes) -> bytes:
     )
     html_text = html_text.replace(
         '<link rel="shortcut icon" href="./favicon.png" />',
-        '<link rel="shortcut icon" type="image/png" href="/pwa-assets/icon-192.png" />',
+        '<link rel="shortcut icon" type="image/png" href="/favicon.png?v=2" />',
         1,
     )
 
@@ -210,6 +212,22 @@ async def serve_offline(_request: Request) -> FileResponse:
     )
 
 
+async def serve_favicon_png(_request: Request) -> FileResponse:
+    return FileResponse(
+        ICON_DIR / "favicon.png",
+        media_type="image/png",
+        headers={"Cache-Control": "no-cache, must-revalidate"},
+    )
+
+
+async def serve_favicon_ico(_request: Request) -> FileResponse:
+    return FileResponse(
+        ICON_DIR / "favicon.ico",
+        media_type="image/x-icon",
+        headers={"Cache-Control": "no-cache, must-revalidate"},
+    )
+
+
 async def serve_pwa_icon(request: Request) -> Response:
     filename = request.path_params.get("filename", "")
     target = (ICON_DIR / filename).resolve()
@@ -218,13 +236,15 @@ async def serve_pwa_icon(request: Request) -> Response:
     return FileResponse(
         target,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers={"Cache-Control": "public, max-age=0, must-revalidate"},
     )
 
 
 app = st.App(
     str(BASE_DIR / "app.py"),
     routes=[
+        Route("/favicon.png", serve_favicon_png, methods=["GET"]),
+        Route("/favicon.ico", serve_favicon_ico, methods=["GET"]),
         Route("/manifest.webmanifest", serve_manifest, methods=["GET"]),
         Route("/manifest.json", serve_manifest, methods=["GET"]),
         Route("/sw.js", serve_service_worker, methods=["GET"]),

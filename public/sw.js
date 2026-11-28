@@ -1,15 +1,17 @@
 /* STEM Tutor AI — Progressive Web App Service Worker */
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const SHELL_CACHE = `stem-tutor-shell-${CACHE_VERSION}`;
 const ASSET_CACHE = `stem-tutor-assets-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
   "/offline.html",
   "/manifest.webmanifest",
-  "/pwa-assets/icon-192.png",
-  "/pwa-assets/icon-512.png",
-  "/pwa-assets/icon-maskable-512.png",
-  "/pwa-assets/apple-touch-icon.png",
+  "/favicon.png",
+  "/favicon.ico",
+  "/pwa-assets/icon-192.png?v=2",
+  "/pwa-assets/icon-512.png?v=2",
+  "/pwa-assets/icon-maskable-512.png?v=2",
+  "/pwa-assets/apple-touch-icon.png?v=2",
 ];
 
 self.addEventListener("install", (event) => {
@@ -59,7 +61,8 @@ function isStaticAssetPath(pathname) {
     pathname.startsWith("/app/static/") ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/manifest.json" ||
-    pathname === "/favicon.png"
+    pathname === "/favicon.png" ||
+    pathname === "/favicon.ico"
   );
 }
 

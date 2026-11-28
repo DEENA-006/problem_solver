@@ -65,9 +65,16 @@ USER_AVATAR_SVG = """
 </svg>
 """.strip()
 
+_APP_ICON_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "static",
+    "icons",
+    "icon-192.png",
+)
+
 st.set_page_config(
     page_title="STEM Tutor — AI Learning Studio",
-    page_icon="✨",
+    page_icon=_APP_ICON_PATH if os.path.isfile(_APP_ICON_PATH) else "✨",
     layout="centered",
     initial_sidebar_state="expanded",
 )
