@@ -26,10 +26,10 @@ _PWA_HEAD_INJECT = """
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="STEM Tutor" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/pwa-assets/apple-touch-icon.png?v=3" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=3" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-assets/icon-192.png?v=3" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-assets/icon-512.png?v=3" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/pwa-assets/apple-touch-icon.png?v=4" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=4" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-assets/icon-192.png?v=4" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-assets/icon-512.png?v=4" />
     <script>
       (function () {
         if (window.__stemPwaBootstrapped) return;
@@ -87,7 +87,7 @@ def _inject_pwa_head(html_bytes: bytes) -> bytes:
     )
     html_text = html_text.replace(
         '<link rel="shortcut icon" href="./favicon.png" />',
-        '<link rel="shortcut icon" type="image/png" href="/favicon.png?v=3" />',
+        '<link rel="shortcut icon" type="image/png" href="/favicon.png?v=4" />',
         1,
     )
 

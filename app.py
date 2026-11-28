@@ -652,9 +652,9 @@ footer {
 }
 .gem-orbital-star {
   position: relative;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   object-fit: cover;
   display: block;
   animation: gemPulseSpin 2.2s ease-in-out infinite;
