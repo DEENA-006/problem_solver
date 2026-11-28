@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: stem-tutor-pwa
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run pwa_server.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.7
+      - key: GEMINI_API_KEY
+        sync: false

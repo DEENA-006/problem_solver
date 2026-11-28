@@ -1,5 +1,4 @@
-streamlit
+streamlit>=1.65.0
 python-dotenv
 google-genai
 pillow
-
