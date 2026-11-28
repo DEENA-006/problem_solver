@@ -1,17 +1,36 @@
+import base64
+import html
 import io
 import os
 import random
 import re
 import time
 import uuid
+from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from PIL import Image
 import streamlit as st
 
+import chat_memory
+from memory_bridge import render_memory_bridge
 from pwa_install import render_install_pill
 from sidebar_ui import render_sidebar
+
+
+def _get_hero_icon_data_uri() -> str:
+    """Load the custom app icon as a data URI (st.html DOMPurify allows <img>, strips <svg>)."""
+    base_dir = Path(__file__).resolve().parent
+    for rel in ("static/icons/icon-192.png", "static/icons/favicon.png"):
+        target = base_dir / rel
+        if target.is_file():
+            b64 = base64.b64encode(target.read_bytes()).decode("ascii")
+            return f"data:image/png;base64,{b64}"
+    return ""
+
+
+_HERO_ICON_DATA_URI = _get_hero_icon_data_uri()
 
 load_dotenv()
 
@@ -292,6 +311,131 @@ footer {
   font-size: 0.76rem;
   color: var(--gem-text-dim);
 }
+@media (max-width: 640px) {
+  .gem-topbar-meta {
+    display: none !important;
+  }
+}
+
+/* ── GEMINI SIGN IN & ACCOUNT AVATAR PILLS ── */
+.st-key-gem_signin_btn > button {
+  background: linear-gradient(135deg, #C2E7FF 0%, #A8C7FA 100%) !important;
+  color: #062E6F !important;
+  border: none !important;
+  border-radius: 9999px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 15px !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+  box-shadow: 0 2px 10px rgba(66, 133, 244, 0.25) !important;
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease !important;
+}
+.st-key-gem_signin_btn > button:hover {
+  filter: brightness(1.06) !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 16px rgba(138, 180, 248, 0.4) !important;
+}
+.st-key-gem_profile_btn > button {
+  background: linear-gradient(135deg, rgba(66, 133, 244, 0.2), rgba(155, 114, 203, 0.16)) !important;
+  color: #E8F0FE !important;
+  border: 1.5px solid rgba(138, 180, 248, 0.5) !important;
+  border-radius: 9999px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+  transition: border-color 140ms ease, transform 140ms ease, background 140ms ease !important;
+}
+.st-key-gem_profile_btn > button:hover {
+  border-color: #8AB4F8 !important;
+  background: linear-gradient(135deg, rgba(66, 133, 244, 0.3), rgba(155, 114, 203, 0.24)) !important;
+  transform: translateY(-1px) !important;
+}
+[data-testid="stElementContainer"]:has(.st-key-stem_memory_bridge),
+.st-key-stem_memory_bridge {
+  position: fixed !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Sign-in / Account Chooser Dialog Cards */
+.gem-auth-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 4px 8px 12px;
+}
+.gem-auth-hero-ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid rgba(138, 180, 248, 0.35);
+  box-shadow: 0 6px 20px rgba(66, 133, 244, 0.25);
+}
+.gem-auth-title {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #F1F5F9;
+  margin: 0;
+}
+.gem-auth-sub {
+  font-size: 0.84rem;
+  color: #9AA0A6;
+  margin: 0;
+  line-height: 1.45;
+}
+.gem-acc-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 8px 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 10px;
+}
+.gem-acc-circle {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  margin: 4px 0;
+}
+.gem-acc-email {
+  font-size: 0.84rem;
+  color: #CBD5E1;
+  font-weight: 500;
+}
+.gem-acc-greet {
+  font-size: 1.12rem;
+  font-weight: 600;
+  color: #F8FAFC;
+}
+.gem-acc-sync-badge {
+  font-size: 0.75rem;
+  color: #A7F3D0;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: 9999px;
+  padding: 3px 10px;
+}
 
 /* ── GEMINI LANDING GREETING ── */
 .gem-hero-wrap {
@@ -308,15 +452,25 @@ footer {
   margin-bottom: 6px;
 }
 .gem-sparkle-badge {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
+  padding: 3px;
   border-radius: 12px;
-  background: rgba(66, 133, 244, 0.1);
-  border: 1px solid rgba(138, 180, 248, 0.22);
+  background: rgba(66, 133, 244, 0.12);
+  border: 1px solid rgba(138, 180, 248, 0.28);
+  box-shadow: 0 4px 14px rgba(66, 133, 244, 0.18);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+.gem-hero-icon-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  object-fit: cover;
+  display: block;
 }
 .gem-hello-kicker {
   font-size: 1.05rem;
@@ -499,6 +653,9 @@ footer {
   position: relative;
   width: 28px;
   height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
   animation: gemPulseSpin 2.2s ease-in-out infinite;
 }
 .gem-thinking-label {
@@ -769,27 +926,20 @@ def pick_random_suggestions(focus_key: str = "all") -> list[tuple[str, str]]:
 
 
 def render_gemini_thinking_artwork(phase_text: str = "Reasoning through your STEM problem…") -> str:
-    """Return HTML for the Google Gemini animated sparkle constellation + shimmer thinking card."""
+    """Return HTML for the animated orbital icon + shimmer thinking card."""
+    icon_markup = (
+        f'<img class="gem-orbital-star" src="{_HERO_ICON_DATA_URI}" alt="" />'
+        if _HERO_ICON_DATA_URI
+        else '<span class="gem-orbital-star">✦</span>'
+    )
     return f"""
     <div class="gem-thinking-card" role="status" aria-live="polite">
       <div class="gem-thinking-header">
         <div class="gem-orbital">
           <div class="gem-orbital-halo"></div>
-          <svg class="gem-orbital-star" viewBox="0 0 28 28" fill="none">
-            <defs>
-              <linearGradient id="thinkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#4285F4"/>
-                <stop offset="45%" stop-color="#9B72CB"/>
-                <stop offset="80%" stop-color="#D96570"/>
-                <stop offset="100%" stop-color="#38BDF8"/>
-              </linearGradient>
-            </defs>
-            <path d="M13 2C13.4 8.5 18.2 13.3 24.5 13.7C18.2 14.1 13.4 18.9 13 25.4C12.6 18.9 7.8 14.1 1.5 13.7C7.8 13.3 12.6 8.5 13 2Z" fill="url(#thinkGrad)"/>
-            <path d="M23 2.5C23.15 4.4 24.6 5.85 26.5 6C24.6 6.15 23.15 7.6 23 9.5C22.85 7.6 21.4 6.15 19.5 6C21.4 5.85 22.85 4.4 23 2.5Z" fill="#8AB4F8" opacity="0.9"/>
-            <path d="M5 19C5.1 20.4 6.1 21.4 7.5 21.5C6.1 21.6 5.1 22.6 5 24C4.9 22.6 3.9 21.6 2.5 21.5C3.9 21.4 4.9 20.4 5 19Z" fill="#C58AF9" opacity="0.85"/>
-          </svg>
+          {icon_markup}
         </div>
-        <span class="gem-thinking-label">{phase_text}</span>
+        <span class="gem-thinking-label">{html.escape(phase_text)}</span>
       </div>
       <div class="gem-shimmer-lines">
         <div class="gem-shimmer-bar w1"></div>
@@ -843,8 +993,28 @@ def open_formula_dialog():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# SESSION STATE
+# SESSION STATE & PERSISTENT MEMORY / SIGN-IN HELPERS
 # ══════════════════════════════════════════════════════════════════════════════
+if "session_boot_id" not in st.session_state:
+    st.session_state.session_boot_id = str(uuid.uuid4())[:12]
+if "memory_hydrated" not in st.session_state:
+    st.session_state.memory_hydrated = False
+if "storage_sync_version" not in st.session_state:
+    st.session_state.storage_sync_version = 0
+if "active_user" not in st.session_state:
+    st.session_state.active_user = None
+if "saved_accounts" not in st.session_state:
+    st.session_state.saved_accounts = []
+if "pending_switch_key" not in st.session_state:
+    st.session_state.pending_switch_key = None
+if "pending_switch_nonce" not in st.session_state:
+    st.session_state.pending_switch_nonce = None
+if "skip_workspace_write" not in st.session_state:
+    st.session_state.skip_workspace_write = False
+if "pending_guest_import" not in st.session_state:
+    st.session_state.pending_guest_import = None
+if "last_bridge_nonce" not in st.session_state:
+    st.session_state.last_bridge_nonce = None
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "active_model" not in st.session_state:
@@ -869,9 +1039,174 @@ if "last_sb_nonce" not in st.session_state:
     st.session_state.last_sb_nonce = None
 
 
-def save_current_conversation():
-    """Persist current message thread in session conversation history."""
+def _current_user_key() -> str:
+    usr = st.session_state.get("active_user")
+    return (usr or {}).get("user_key") or "guest"
+
+
+def _build_workspace_payload() -> dict:
+    return {
+        "conversations": chat_memory.serialize_conversations(st.session_state.conversations),
+        "currentConvId": st.session_state.current_conv_id,
+        "tutorLevel": st.session_state.tutor_level,
+        "tutorStyle": st.session_state.tutor_style,
+        "subjectFocus": st.session_state.subject_focus,
+        "activeModel": st.session_state.active_model,
+        "updatedAt": time.time(),
+    }
+
+
+def _persist_memory(bump_sync: bool = True, *, mark_hydrated: bool = False) -> None:
+    """Persist conversations & preferences to SQLite and schedule browser localStorage sync."""
+    payload = _build_workspace_payload()
+    chat_memory.save_workspace(_current_user_key(), payload)
+    if mark_hydrated:
+        st.session_state.memory_hydrated = True
+    if bump_sync and st.session_state.memory_hydrated and not st.session_state.skip_workspace_write:
+        st.session_state.storage_sync_version += 1
+
+
+def _apply_workspace_to_session(ws: dict) -> None:
+    convs = chat_memory.deserialize_conversations(ws.get("conversations") or [])
+    st.session_state.conversations = convs
+
+    lvl = ws.get("tutorLevel")
+    if lvl in ("High School", "Undergraduate", "Research"):
+        st.session_state.tutor_level = lvl
+    sty = ws.get("tutorStyle")
+    if sty in ("Step-by-step", "Socratic Hints", "Concise"):
+        st.session_state.tutor_style = sty
+    focus = ws.get("subjectFocus")
+    if focus in ("all", *SUBJECT_GEMS.keys()):
+        st.session_state.subject_focus = focus
+    mdl = ws.get("activeModel")
+    if mdl in MODEL_OPTIONS:
+        st.session_state.active_model = mdl
+
+    cur_id = ws.get("currentConvId")
+    loaded_msgs: list[dict] = []
+    matched_id = None
+    if cur_id:
+        for c in convs:
+            if c["id"] == cur_id:
+                loaded_msgs = list(c["messages"])
+                matched_id = cur_id
+                break
+    st.session_state.current_conv_id = matched_id
+    st.session_state.messages = loaded_msgs
+    st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
+
+
+def _upsert_saved_account(user_obj: dict) -> None:
+    if not user_obj or not user_obj.get("user_key"):
+        return
+    chat_memory.upsert_account_record(user_obj)
+    ukey = user_obj["user_key"]
+    filtered = [a for a in st.session_state.saved_accounts if a.get("user_key") != ukey]
+    st.session_state.saved_accounts = [dict(user_obj), *filtered][:6]
+
+
+def _activate_signed_in_user(user_obj: dict, *, keep_guest_chats: bool = False) -> None:
+    """Switch active workspace into user_obj and pull any device-cached chats for it."""
+    if _current_user_key() == "guest":
+        save_current_conversation(persist=False)
+        chat_memory.save_workspace("guest", _build_workspace_payload())
+
+    guest_snapshot = None
+    if keep_guest_chats and st.session_state.conversations:
+        guest_snapshot = (
+            chat_memory.serialize_conversations(st.session_state.conversations),
+            st.session_state.current_conv_id,
+        )
+
+    _upsert_saved_account(user_obj)
+    st.session_state.active_user = dict(user_obj)
+    st.session_state.memory_hydrated = True
+    st.session_state.pending_guest_import = guest_snapshot
+    st.session_state.pending_switch_key = user_obj["user_key"]
+    st.session_state.pending_switch_nonce = str(uuid.uuid4())[:10]
+    st.session_state.skip_workspace_write = True
+    st.rerun()
+
+
+def _sign_out_to_guest() -> None:
+    save_current_conversation(persist=False)
+    chat_memory.save_workspace(_current_user_key(), _build_workspace_payload())
+    st.session_state.active_user = None
+    st.session_state.memory_hydrated = True
+    st.session_state.pending_guest_import = None
+    st.session_state.pending_switch_key = "guest"
+    st.session_state.pending_switch_nonce = str(uuid.uuid4())[:10]
+    st.session_state.skip_workspace_write = True
+    st.rerun()
+
+
+def _handle_memory_event(evt: dict) -> None:
+    etype = evt.get("type")
+    if etype == "hydrate" and not st.session_state.memory_hydrated:
+        auth = evt.get("auth") or {}
+        for acc in auth.get("savedAccounts") or []:
+            if isinstance(acc, dict) and acc.get("email"):
+                _upsert_saved_account(acc)
+
+        active_usr = auth.get("activeUser")
+        if isinstance(active_usr, dict) and active_usr.get("user_key") and active_usr.get("email"):
+            _upsert_saved_account(active_usr)
+            st.session_state.active_user = active_usr
+        else:
+            st.session_state.active_user = None
+
+        ukey = _current_user_key()
+        server_ws = chat_memory.load_workspace(ukey)
+        client_ws = evt.get("store")
+        merged = chat_memory.merge_workspaces(server_ws, client_ws)
+
+        # Preserve any messages added before hydration finished (e.g. fast clicks)
+        if st.session_state.conversations:
+            local_convs = chat_memory.serialize_conversations(st.session_state.conversations)
+            merged["conversations"] = chat_memory.merge_conversation_lists(
+                local_convs,
+                merged.get("conversations") or [],
+            )
+
+        _apply_workspace_to_session(merged)
+        st.session_state.memory_hydrated = True
+        st.session_state.skip_workspace_write = False
+        _persist_memory(bump_sync=True)
+        st.rerun()
+
+    elif etype == "account_store" and st.session_state.pending_switch_nonce:
+        ukey = _current_user_key()
+        if evt.get("userKey") != ukey:
+            return
+        server_ws = chat_memory.load_workspace(ukey)
+        client_ws = evt.get("store")
+        merged = chat_memory.merge_workspaces(server_ws, client_ws)
+
+        pending_import = st.session_state.pending_guest_import
+        if pending_import:
+            guest_convs, guest_active_id = pending_import
+            merged["conversations"] = chat_memory.merge_conversation_lists(
+                guest_convs,
+                merged.get("conversations") or [],
+            )
+            if guest_active_id:
+                merged["currentConvId"] = guest_active_id
+            st.session_state.pending_guest_import = None
+
+        _apply_workspace_to_session(merged)
+        st.session_state.pending_switch_key = None
+        st.session_state.pending_switch_nonce = None
+        st.session_state.skip_workspace_write = False
+        _persist_memory(bump_sync=True)
+        st.rerun()
+
+
+def save_current_conversation(*, persist: bool = True):
+    """Persist current message thread in session and long-term conversation memory."""
     if not st.session_state.messages:
+        if persist:
+            _persist_memory(bump_sync=True)
         return
     title = "New STEM chat"
     for m in st.session_state.messages:
@@ -881,32 +1216,40 @@ def save_current_conversation():
             break
 
     conv_id = st.session_state.current_conv_id
+    updated_existing = False
     if conv_id:
         for c in st.session_state.conversations:
             if c["id"] == conv_id:
                 c["messages"] = list(st.session_state.messages)
                 c["title"] = title
                 c["updated"] = time.time()
-                return
+                updated_existing = True
+                break
 
-    new_id = str(uuid.uuid4())[:8]
-    st.session_state.conversations.insert(
-        0,
-        {
-            "id": new_id,
-            "title": title,
-            "messages": list(st.session_state.messages),
-            "pinned": False,
-            "updated": time.time(),
-        },
-    )
-    st.session_state.current_conv_id = new_id
+    if not updated_existing:
+        new_id = str(uuid.uuid4())[:8]
+        st.session_state.conversations.insert(
+            0,
+            {
+                "id": new_id,
+                "title": title,
+                "messages": list(st.session_state.messages),
+                "pinned": False,
+                "updated": time.time(),
+            },
+        )
+        st.session_state.current_conv_id = new_id
+
+    if persist:
+        _persist_memory(bump_sync=True, mark_hydrated=True)
 
 
 def toggle_pin_conversation(conv_id: str):
     for c in st.session_state.conversations:
         if c["id"] == conv_id:
             c["pinned"] = not bool(c.get("pinned", False))
+            c["updated"] = time.time()
+            _persist_memory(bump_sync=True, mark_hydrated=True)
             return
 
 
@@ -915,6 +1258,7 @@ def load_conversation(conv_id: str):
         if c["id"] == conv_id:
             st.session_state.messages = list(c["messages"])
             st.session_state.current_conv_id = conv_id
+            _persist_memory(bump_sync=True, mark_hydrated=True)
             return
 
 
@@ -926,6 +1270,7 @@ def delete_conversation(conv_id: str):
         st.session_state.messages = []
         st.session_state.current_conv_id = None
         st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
+    _persist_memory(bump_sync=True, mark_hydrated=True)
 
 
 def export_markdown_notes() -> str:
@@ -942,6 +1287,140 @@ def export_markdown_notes() -> str:
     return "\n".join(lines)
 
 
+@st.dialog("Sign in to STEM Tutor", width="small")
+def open_auth_dialog():
+    icon_tag = (
+        f'<img class="gem-auth-hero-ico" src="{_HERO_ICON_DATA_URI}" alt="STEM Tutor" />'
+        if _HERO_ICON_DATA_URI
+        else ""
+    )
+    st.html(f"""
+    <div class="gem-auth-hero">
+      {icon_tag}
+      <p class="gem-auth-title">Sign in to sync your chats</p>
+      <p class="gem-auth-sub">Save your STEM conversations, pins, and study settings across PWA restarts.</p>
+    </div>
+    """)
+
+    keep_guest = False
+    if st.session_state.conversations or st.session_state.messages:
+        keep_guest = st.checkbox(
+            "Save current guest conversation into my signed-in account",
+            value=True,
+            key="auth_keep_guest_chats",
+        )
+
+    saved_list = st.session_state.saved_accounts
+    if saved_list:
+        st.caption("Choose an account on this device")
+        for idx, acc in enumerate(saved_list):
+            label = f"{acc.get('initial', 'S')}  ·  {acc.get('name', 'Explorer')} ({acc.get('email', '')})"
+            if st.button(label, key=f"acc_choose_{idx}", width="stretch"):
+                _activate_signed_in_user(acc, keep_guest_chats=keep_guest)
+
+    tab_in, tab_new = st.tabs(["Sign in", "Create account"])
+    with tab_in:
+        with st.form("stem_signin_form", clear_on_submit=False):
+            email_in = st.text_input("Email", placeholder="student@gmail.com")
+            pw_in = st.text_input("Password", type="password", placeholder="Enter password")
+            submit_in = st.form_submit_button("Sign in", width="stretch", type="primary")
+        if submit_in:
+            ok, msg, usr = chat_memory.authenticate_user(
+                email_in, pw_in, st.session_state.saved_accounts
+            )
+            if ok and usr:
+                _activate_signed_in_user(usr, keep_guest_chats=keep_guest)
+            else:
+                st.error(msg)
+
+    with tab_new:
+        with st.form("stem_register_form", clear_on_submit=False):
+            name_new = st.text_input("Full name", placeholder="Deena")
+            email_new = st.text_input("Email", placeholder="student@gmail.com")
+            pw_new = st.text_input("Create password", type="password", placeholder="Minimum 4 characters")
+            submit_new = st.form_submit_button("Create account & sign in", width="stretch", type="primary")
+        if submit_new:
+            ok, msg, usr = chat_memory.register_user(name_new, email_new, pw_new)
+            if ok and usr:
+                _activate_signed_in_user(usr, keep_guest_chats=keep_guest)
+            else:
+                st.error(msg)
+
+
+@st.dialog("Account & Workspace", width="small")
+def open_account_dialog():
+    usr = st.session_state.get("active_user")
+    if not usr:
+        st.info("Sign in to save your chat history across sessions.")
+        if st.button("Open Sign in", width="stretch", type="primary"):
+            st.session_state.open_auth_requested = True
+            st.rerun()
+        return
+
+    email_esc = html.escape(usr.get("email", ""))
+    first_esc = html.escape(usr.get("first_name", "Explorer"))
+    initial_esc = html.escape(usr.get("initial", "S"))
+    color = usr.get("avatar_color", "#4285F4")
+    saved_cnt = len(st.session_state.conversations)
+
+    st.html(f"""
+    <div class="gem-acc-card">
+      <div class="gem-acc-email">{email_esc}</div>
+      <div class="gem-acc-circle" style="background:{color};">{initial_esc}</div>
+      <div class="gem-acc-greet">Hi, {first_esc}!</div>
+      <span class="gem-acc-sync-badge">{saved_cnt} saved chats &middot; Memory active</span>
+    </div>
+    """)
+
+    other_accounts = [
+        a for a in st.session_state.saved_accounts if a.get("user_key") != usr.get("user_key")
+    ]
+    if other_accounts:
+        st.caption("Switch account")
+        for idx, acc in enumerate(other_accounts):
+            label = f"{acc.get('initial', 'S')}  ·  {acc.get('name', '')} ({acc.get('email', '')})"
+            if st.button(label, key=f"acc_switch_{idx}", width="stretch"):
+                _activate_signed_in_user(acc, keep_guest_chats=False)
+
+    col_add, col_out = st.columns(2, gap="small")
+    with col_add:
+        if st.button("Add account", icon=":material/person_add:", width="stretch"):
+            st.session_state.open_auth_requested = True
+            st.rerun()
+    with col_out:
+        if st.button("Sign out", icon=":material/logout:", width="stretch"):
+            _sign_out_to_guest()
+
+
+# Mount persistent localStorage memory bridge (zero-footprint CCv2 component)
+_auth_bridge_payload = {
+    "activeUser": st.session_state.active_user,
+    "savedAccounts": st.session_state.saved_accounts,
+}
+_bridge_res = render_memory_bridge(
+    {
+        "bootId": st.session_state.session_boot_id,
+        "hydrated": st.session_state.memory_hydrated,
+        "syncVersion": st.session_state.storage_sync_version,
+        "userKey": _current_user_key(),
+        "authPayload": _auth_bridge_payload,
+        "workspacePayload": _build_workspace_payload(),
+        "switchTargetKey": st.session_state.pending_switch_key,
+        "switchNonce": st.session_state.pending_switch_nonce,
+        "skipWorkspaceWrite": st.session_state.skip_workspace_write,
+    }
+)
+if _bridge_res and getattr(_bridge_res, "event", None):
+    _evt = _bridge_res.event
+    _evt_nonce = _evt.get("nonce")
+    if _evt_nonce and _evt_nonce != st.session_state.last_bridge_nonce:
+        st.session_state.last_bridge_nonce = _evt_nonce
+        _handle_memory_event(_evt)
+
+if st.session_state.pop("open_auth_requested", False):
+    open_auth_dialog()
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SIDEBAR — Glassmorphic 21st.dev + UI/UX Pro Max CCv2 Component
 # ══════════════════════════════════════════════════════════════════════════════
@@ -950,17 +1429,19 @@ def handle_sidebar_action(act: dict) -> None:
     atype = act.get("type")
     payload = act.get("payload")
     if atype == "new_chat":
-        save_current_conversation()
+        save_current_conversation(persist=False)
         st.session_state.messages = []
         st.session_state.current_conv_id = None
         st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
+        _persist_memory(bump_sync=True, mark_hydrated=True)
         st.rerun()
     elif atype == "toggle_gem" and payload in SUBJECT_GEMS:
         st.session_state.subject_focus = "all" if st.session_state.subject_focus == payload else payload
         st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
+        _persist_memory(bump_sync=True, mark_hydrated=True)
         st.rerun()
     elif atype == "select_conv" and isinstance(payload, str):
-        save_current_conversation()
+        save_current_conversation(persist=False)
         load_conversation(payload)
         st.rerun()
     elif atype == "delete_conv" and isinstance(payload, str):
@@ -971,16 +1452,45 @@ def handle_sidebar_action(act: dict) -> None:
         st.rerun()
     elif atype == "set_level" and payload in ("High School", "Undergraduate", "Research"):
         st.session_state.tutor_level = payload
+        _persist_memory(bump_sync=True, mark_hydrated=True)
         st.rerun()
     elif atype == "set_style" and payload in ("Step-by-step", "Socratic Hints", "Concise"):
         st.session_state.tutor_style = payload
+        _persist_memory(bump_sync=True, mark_hydrated=True)
         st.rerun()
     elif atype == "set_model" and payload in MODEL_OPTIONS:
         st.session_state.active_model = payload
+        _persist_memory(bump_sync=True, mark_hydrated=True)
         st.rerun()
     elif atype == "open_formulas":
         open_formula_dialog()
+    elif atype == "open_account":
+        if st.session_state.get("active_user"):
+            open_account_dialog()
+        else:
+            open_auth_dialog()
 
+
+_active_usr = st.session_state.get("active_user")
+_sb_account = (
+    {
+        "signedIn": True,
+        "name": _active_usr.get("name", "Explorer"),
+        "email": _active_usr.get("email", ""),
+        "initial": _active_usr.get("initial", "S"),
+        "avatarColor": _active_usr.get("avatar_color", "#4285F4"),
+        "savedCount": len(st.session_state.conversations),
+    }
+    if _active_usr
+    else {
+        "signedIn": False,
+        "name": "Student Workspace",
+        "email": "Sign in to sync memory",
+        "initial": "S",
+        "avatarColor": "",
+        "savedCount": len(st.session_state.conversations),
+    }
+)
 
 sidebar_payload = {
     "subjectFocus": st.session_state.subject_focus,
@@ -991,6 +1501,7 @@ sidebar_payload = {
     "hasMessages": bool(st.session_state.messages),
     "exportMarkdown": export_markdown_notes() if st.session_state.messages else "",
     "exportFilename": f"STEM_Notes_{time.strftime('%Y%m%d_%H%M')}.md",
+    "account": _sb_account,
     "gems": [{"key": k, "label": lbl} for k, (lbl, _) in SUBJECT_GEMS.items()],
     "conversations": [
         {"id": c["id"], "title": c["title"], "pinned": bool(c.get("pinned", False))}
@@ -1026,7 +1537,7 @@ if sb_res and getattr(sb_res, "action", None):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# TOP STATUS HEADER (Inside Main Area) + SUBTLE PWA INSTALL PILL
+# TOP STATUS HEADER + INSTALL APP PILL + GEMINI SIGN IN / PROFILE AVATAR
 # ══════════════════════════════════════════════════════════════════════════════
 active_model_label = MODEL_OPTIONS.get(st.session_state.active_model, st.session_state.active_model)
 with st.container(horizontal=True, vertical_alignment="center", gap="small"):
@@ -1040,30 +1551,33 @@ with st.container(horizontal=True, vertical_alignment="center", gap="small"):
     </div>
     """)
     render_install_pill()
+    if _active_usr:
+        profile_lbl = f"{_active_usr.get('initial', 'S')} · {_active_usr.get('first_name', 'Account')}"
+        if st.button(profile_lbl, key="gem_profile_btn", help=_active_usr.get("email", "Manage account")):
+            open_account_dialog()
+    else:
+        if st.button("Sign in", key="gem_signin_btn", help="Sign in to sync your STEM chat memory"):
+            open_auth_dialog()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# LANDING VIEW (Zero-scroll Gemini-style centered canvas) OR ACTIVE CHAT
+# LANDING VIEW (Zero-scroll centered canvas) OR ACTIVE CHAT
 # ══════════════════════════════════════════════════════════════════════════════
 if not st.session_state.messages and not st.session_state.pending_prompt:
-    st.html("""
+    hello_name = html.escape(_active_usr.get("first_name", "Explorer")) if _active_usr else "Explorer"
+    hero_icon_html = (
+        f'<img class="gem-hero-icon-img" src="{_HERO_ICON_DATA_URI}" alt="STEM Tutor icon" />'
+        if _HERO_ICON_DATA_URI
+        else '<span style="font-size:1.15rem;">✦</span>'
+    )
+    st.html(f"""
     <div class="gemini-landing-anchor"></div>
     <div class="gem-hero-wrap">
       <div class="gem-hello-row">
         <div class="gem-sparkle-badge">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <defs>
-              <linearGradient id="heroSpark" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#4285F4"/>
-                <stop offset="45%" stop-color="#9B72CB"/>
-                <stop offset="80%" stop-color="#D96570"/>
-                <stop offset="100%" stop-color="#38BDF8"/>
-              </linearGradient>
-            </defs>
-            <path d="M12 1.5C12.35 7.4 16.6 11.65 22.5 12C16.6 12.35 12.35 16.6 12 22.5C11.65 16.6 7.4 12.35 1.5 12C7.4 11.65 11.65 7.4 12 1.5Z" fill="url(#heroSpark)"/>
-          </svg>
+          {hero_icon_html}
         </div>
-        <span class="gem-hello-kicker">Hello, Explorer</span>
+        <span class="gem-hello-kicker">Hello, {hello_name}</span>
       </div>
       <h1 class="gem-headline">
         What STEM problem shall we <span class="gem-headline-accent">solve together?</span>
@@ -1074,7 +1588,7 @@ if not st.session_state.messages and not st.session_state.pending_prompt:
     </div>
     """)
 
-    # 2x2 Gemini-style interactive starter cards (immediately trigger chat on click)
+    # 2x2 interactive starter cards (immediately trigger chat on click)
     suggestions = st.session_state.suggestions
     row1 = st.columns(2, gap="small")
     for idx in range(2):
@@ -1135,7 +1649,7 @@ else:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# CHAT INPUT (Native Streamlit 1.65 attachment + stop mode + Gemini pill bar)
+# CHAT INPUT (Native Streamlit 1.65 attachment + stop mode + rounded pill bar)
 # ══════════════════════════════════════════════════════════════════════════════
 submission = st.chat_input(
     "Ask STEM Tutor anything, or attach a problem image…",
@@ -1166,7 +1680,7 @@ elif st.session_state.pending_prompt:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# STREAMING GEMINI RESPONSE WITH THINKING ARTWORK
+# STREAMING AI RESPONSE WITH ORBITAL THINKING ARTWORK
 # ══════════════════════════════════════════════════════════════════════════════
 if prompt_text:
     user_msg = {"role": "user", "content": prompt_text}
@@ -1282,6 +1796,7 @@ if prompt_text:
             thinking_slot.empty()
             if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
                 st.session_state.messages.pop()
+                save_current_conversation()
             st.error(
                 f"The AI service is temporarily busy or could not reach the model ({last_err}). "
                 "Please try sending your question again."

@@ -4,5 +4,6 @@ venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+data/
 design-system/
 stem_hero_banner.jpg

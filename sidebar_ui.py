@@ -626,6 +626,58 @@ _SIDEBAR_CSS = """
   cursor: not-allowed;
 }
 
+/* Account Trigger Row inside Settings Panel */
+.sb-auth-row {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(66, 133, 244, 0.14), rgba(155, 114, 203, 0.1));
+  border: 1px solid rgba(138, 180, 248, 0.28);
+  color: #E8F0FE;
+  font: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.sb-auth-row:hover {
+  background: linear-gradient(135deg, rgba(66, 133, 244, 0.22), rgba(155, 114, 203, 0.16));
+  border-color: rgba(138, 180, 248, 0.5);
+}
+.sb-auth-copy {
+  min-width: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+}
+.sb-auth-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #F1F5F9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-auth-sub {
+  font-size: 10px;
+  color: #9AA0A6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-auth-pill {
+  font-size: 10px;
+  font-weight: 600;
+  color: #C2E7FF;
+  background: rgba(66, 133, 244, 0.24);
+  border: 1px solid rgba(138, 180, 248, 0.35);
+  border-radius: 9999px;
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+
 /* Workspace Account / Settings Footer */
 .sb-account {
   width: 100%;
@@ -781,6 +833,13 @@ _SIDEBAR_HTML = """
 
   <div class="sb-bottom">
     <div id="sb-settings-panel" class="sb-settings-panel" hidden>
+      <button id="sb-auth-row" type="button" class="sb-auth-row">
+        <div class="sb-auth-copy">
+          <span id="sb-auth-title" class="sb-auth-title">Sign in</span>
+          <span id="sb-auth-sub" class="sb-auth-sub">Sync chat memory across devices</span>
+        </div>
+        <span id="sb-auth-pill" class="sb-auth-pill">Sign in</span>
+      </button>
       <div class="sb-ctrl-group">
         <span class="sb-ctrl-label">Academic level</span>
         <div id="sb-level-seg" class="sb-seg-3"></div>
@@ -811,9 +870,9 @@ _SIDEBAR_HTML = """
     </div>
 
     <button id="sb-account-btn" type="button" class="sb-account" aria-expanded="false">
-      <div class="sb-acc-avatar" aria-hidden="true">S</div>
+      <div id="sb-acc-avatar" class="sb-acc-avatar" aria-hidden="true">S</div>
       <div class="sb-acc-copy">
-        <span class="sb-acc-name">Student Workspace</span>
+        <span id="sb-acc-name" class="sb-acc-name">Student Workspace</span>
         <span class="sb-acc-detail">
           <span class="sb-live-dot" aria-hidden="true"></span>
           <span id="sb-acc-summary">Gemini 3.5 Flash · Undergraduate</span>
@@ -884,10 +943,17 @@ export default function (component) {
   const formulasBtn = root.querySelector("#sb-formulas-btn");
   const exportBtn = root.querySelector("#sb-export-btn");
   const accountBtn = root.querySelector("#sb-account-btn");
+  const accAvatar = root.querySelector("#sb-acc-avatar");
+  const accName = root.querySelector("#sb-acc-name");
   const accSummary = root.querySelector("#sb-acc-summary");
+  const authRowBtn = root.querySelector("#sb-auth-row");
+  const authTitleEl = root.querySelector("#sb-auth-title");
+  const authSubEl = root.querySelector("#sb-auth-sub");
+  const authPillEl = root.querySelector("#sb-auth-pill");
 
   newBtn.onclick = () => emit("new_chat");
   formulasBtn.onclick = () => emit("open_formulas");
+  if (authRowBtn) authRowBtn.onclick = () => emit("open_account");
 
   exportBtn.disabled = !data.hasMessages;
   exportBtn.title = data.hasMessages ? "Download study notes as Markdown" : "Send a message first to export notes";
@@ -1135,6 +1201,28 @@ export default function (component) {
   const activeModelObj = (data.models || []).find((m) => m.id === data.activeModel);
   const modelText = activeModelObj ? (activeModelObj.workspace || activeModelObj.label) : data.activeModel;
   accSummary.textContent = `${modelText} · ${data.tutorLevel}`;
+
+  const acc = data.account || {};
+  if (accAvatar) {
+    accAvatar.textContent = acc.initial || "S";
+    accAvatar.style.background = acc.signedIn && acc.avatarColor
+      ? acc.avatarColor
+      : "linear-gradient(135deg, #4285F4, #9B72CB, #38BDF8)";
+  }
+  if (accName) {
+    accName.textContent = acc.signedIn ? (acc.name || "Explorer") : "Student Workspace";
+  }
+  if (authTitleEl && authSubEl && authPillEl) {
+    if (acc.signedIn) {
+      authTitleEl.textContent = acc.name || "Signed in";
+      authSubEl.textContent = acc.email || "Chat memory synced";
+      authPillEl.textContent = "Account";
+    } else {
+      authTitleEl.textContent = "Sign in to sync memory";
+      authSubEl.textContent = "Save chats across devices & sessions";
+      authPillEl.textContent = "Sign in";
+    }
+  }
 }
 """
 
