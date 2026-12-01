@@ -227,7 +227,24 @@ def test_pwa_routes_v5_and_offline_katex_assets():
             r_root = client.get("/")
             assert r_root.status_code == 200
             assert "stem-boot-splash" in r_root.text
-            assert "/pwa-assets/icon-192.png?v=5" in r_root.text
+            assert "/pwa-assets/icon-192.png?v=6" in r_root.text
+            assert "/manifest.webmanifest?v=6" in r_root.text
+            assert 'href="./favicon.png"' not in r_root.text
+
+            # Verify every favicon/PWA icon route returns our custom STEM PNG (never Streamlit's 1KB crown)
+            for icon_route in (
+                "/favicon.png",
+                "/static/favicon.png",
+                "/app/static/favicon.png",
+                "/icon-192.png",
+                "/icon-512.png",
+                "/apple-touch-icon.png",
+                "/pwa-assets/icon-192.png?v=6",
+            ):
+                resp = client.get(icon_route)
+                assert resp.status_code == 200
+                assert resp.headers.get("content-type", "").startswith("image/png")
+                assert len(resp.content) > 4000
 
             assert client.get("/offline.html").status_code == 200
             assert "/vendor/katex/katex.min.css" in client.get("/offline.html").text
@@ -237,7 +254,7 @@ def test_pwa_routes_v5_and_offline_katex_assets():
             assert client.get("/vendor/katex/katex.min.js").status_code == 200
             assert client.get("/vendor/katex/fonts/KaTeX_Main-Regular.woff2").status_code == 200
             sw = client.get("/sw.js")
-            assert sw.status_code == 200 and 'CACHE_VERSION = "v5"' in sw.text
+            assert sw.status_code == 200 and 'CACHE_VERSION = "v6"' in sw.text
             assert client.get("/_stcore/health").status_code == 200
     finally:
         Runtime._instance = prev_runtime

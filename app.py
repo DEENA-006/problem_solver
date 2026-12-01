@@ -634,19 +634,64 @@ footer {
   color: var(--gem-blue) !important;
   border-color: var(--gem-border-hover) !important;
 }
+.st-key-stem_composer_shell {
+  position: relative !important;
+  width: 100% !important;
+}
+.st-key-stem_composer_shell > [data-testid="stVerticalBlock"],
+.st-key-stem_composer_shell [data-testid="stVerticalBlock"] {
+  gap: 0 !important;
+  position: relative !important;
+}
+.st-key-stem_composer_shell:has(.st-key-stop_generating_btn) [data-testid="stChatInputSubmitButton"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.st-key-stem_composer_shell:has(.st-key-stop_generating_btn) [data-testid="stChatInput"] {
+  border-color: rgba(138, 180, 248, 0.36) !important;
+}
+.st-key-stem_composer_shell:has(.st-key-stop_generating_btn) [data-testid="stChatInput"] textarea {
+  padding-right: 48px !important;
+}
+.st-key-stem_composer_shell [data-testid="stElementContainer"]:has(.st-key-stop_generating_btn),
+.st-key-stem_composer_shell div:has(> .st-key-stop_generating_btn) {
+  position: absolute !important;
+  right: 8px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 34px !important;
+  min-width: 34px !important;
+  height: 34px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 30 !important;
+}
+.st-key-stop_generating_btn {
+  width: 34px !important;
+  min-width: 34px !important;
+  height: 34px !important;
+  margin: 0 !important;
+}
 .st-key-stop_generating_btn > button {
-  background: rgba(242, 139, 130, 0.14) !important;
-  border: 1px solid rgba(242, 139, 130, 0.45) !important;
-  border-radius: 9999px !important;
-  color: #FCA5A5 !important;
-  font-weight: 600 !important;
-  min-height: 46px !important;
-  white-space: nowrap !important;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  background: #E3E3E3 !important;
+  border: none !important;
+  color: #131314 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
+  transition: transform 130ms ease, background-color 130ms ease !important;
 }
 .st-key-stop_generating_btn > button:hover {
-  background: rgba(242, 139, 130, 0.25) !important;
-  border-color: rgba(242, 139, 130, 0.72) !important;
-  color: #FEE2E2 !important;
+  background: #FFFFFF !important;
+  transform: scale(1.06) !important;
 }
 .gem-stopped-badge {
   display: inline-flex;
@@ -2291,35 +2336,32 @@ if st.session_state.messages or st.session_state.get("is_generating"):
 # ══════════════════════════════════════════════════════════════════════════════
 _is_gen_now = bool(st.session_state.get("is_generating", False))
 with st.bottom:
-    if _is_gen_now:
-        _col_inp, _col_stop = st.columns([6, 1.35], vertical_alignment="center", gap="small")
-        with _col_inp:
+    with st.container(key="stem_composer_shell"):
+        if _is_gen_now:
             submission = st.chat_input(
-                "Generating response… click Stop to interrupt",
+                "Generating response…",
                 accept_file="multiple",
                 file_type=ALLOWED_UPLOAD_TYPES,
                 disabled=True,
                 key="stem_chat_input",
             )
-        with _col_stop:
             st.button(
-                "Stop",
+                "",
                 icon=":material/stop:",
                 key="stop_generating_btn",
-                type="secondary",
-                width="stretch",
+                help="Stop generating",
                 on_click=_request_stop_generation,
             )
-    else:
-        submission = st.chat_input(
-            "Ask STEM Tutor anything, or attach an image, PDF, or code file…"
-            if st.session_state.memory_hydrated
-            else "Restoring saved chats…",
-            accept_file="multiple",
-            file_type=ALLOWED_UPLOAD_TYPES,
-            disabled=not st.session_state.memory_hydrated,
-            key="stem_chat_input",
-        )
+        else:
+            submission = st.chat_input(
+                "Ask STEM Tutor anything, or attach an image, PDF, or code file…"
+                if st.session_state.memory_hydrated
+                else "Restoring saved chats…",
+                accept_file="multiple",
+                file_type=ALLOWED_UPLOAD_TYPES,
+                disabled=not st.session_state.memory_hydrated,
+                key="stem_chat_input",
+            )
     st.html('<div class="gem-disclaimer">STEM Tutor AI can make mistakes. Double-check derivations and code.</div>')
 
 prompt_text = None

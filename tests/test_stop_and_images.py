@@ -633,3 +633,24 @@ def test_auto_smooth_scroll_nonce_and_js_syntax(temp_db):
         assert at.session_state["scroll_bottom_nonce"] > after_first_nonce
 
 
+def test_stop_button_renders_inside_composer_shell_while_generating(temp_db):
+    app_path = str(ROOT_DIR / "app.py")
+    at = AppTest.from_file(app_path, default_timeout=25)
+    at.session_state["memory_hydrated"] = True
+    # Render active generation state without generation_request loop blocking script finish
+    at.session_state["is_generating"] = True
+    at.session_state["stop_requested"] = False
+    at.session_state["generation_request"] = None
+    at.run()
+    assert not at.exception
+
+    stop_btn = at.button(key="stop_generating_btn")
+    assert stop_btn is not None
+    assert stop_btn.icon == ":material/stop:"
+    assert at.chat_input(key="stem_chat_input").disabled is True
+    # Composer shell CSS overlays Stop inside stChatInput rather than external column
+    html_all = "\n".join(str(getattr(h, "body", "") or getattr(h, "value", "")) for h in at.get("html"))
+    assert ".st-key-stem_composer_shell:has(.st-key-stop_generating_btn)" in html_all
+
+
+

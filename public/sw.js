@@ -1,18 +1,18 @@
 /* STEM Tutor AI — Progressive Web App Service Worker */
-const CACHE_VERSION = "v5";
+const CACHE_VERSION = "v6";
 const SHELL_CACHE = `stem-tutor-shell-${CACHE_VERSION}`;
 const ASSET_CACHE = `stem-tutor-assets-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
   "/offline.html",
   "/waking.html",
-  "/manifest.webmanifest",
+  "/manifest.webmanifest?v=6",
   "/favicon.png",
   "/favicon.ico",
-  "/pwa-assets/icon-192.png?v=5",
-  "/pwa-assets/icon-512.png?v=5",
-  "/pwa-assets/icon-maskable-512.png?v=5",
-  "/pwa-assets/apple-touch-icon.png?v=5",
+  "/pwa-assets/icon-192.png?v=6",
+  "/pwa-assets/icon-512.png?v=6",
+  "/pwa-assets/icon-maskable-512.png?v=6",
+  "/pwa-assets/apple-touch-icon.png?v=6",
   "/vendor/katex/katex.min.css",
   "/vendor/katex/katex.min.js",
   "/vendor/katex/auto-render.min.js",
@@ -78,16 +78,26 @@ function isStreamlitDynamicPath(pathname) {
   );
 }
 
+function isManifestOrIconPath(pathname) {
+  return (
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/manifest.json" ||
+    pathname === "/favicon.png" ||
+    pathname === "/static/favicon.png" ||
+    pathname === "/app/static/favicon.png" ||
+    pathname === "/favicon.ico" ||
+    pathname === "/apple-touch-icon.png" ||
+    pathname === "/icon-192.png" ||
+    pathname === "/icon-512.png"
+  );
+}
+
 function isStaticAssetPath(pathname) {
   return (
     pathname.startsWith("/static/") ||
     pathname.startsWith("/pwa-assets/") ||
     pathname.startsWith("/app/static/") ||
-    pathname.startsWith("/vendor/") ||
-    pathname === "/manifest.webmanifest" ||
-    pathname === "/manifest.json" ||
-    pathname === "/favicon.png" ||
-    pathname === "/favicon.ico"
+    pathname.startsWith("/vendor/")
   );
 }
 
@@ -98,6 +108,22 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (isStreamlitDynamicPath(url.pathname)) return;
+
+  // Network-first for manifest & root favicons so browser PWA install icon always stays current
+  if (isManifestOrIconPath(url.pathname)) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(ASSET_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((c) => c || Response.error()))
+    );
+    return;
+  }
 
   // Allow direct navigation to offline/waking pages without loop
   if (url.pathname === "/offline.html" || url.pathname === "/waking.html") {

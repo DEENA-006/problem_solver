@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import mimetypes
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,16 +23,16 @@ VENDOR_DIR = (PUBLIC_DIR / "vendor").resolve()
 ICON_DIR = (BASE_DIR / "static" / "icons").resolve()
 
 _PWA_HEAD_INJECT = """
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="manifest" href="/manifest.webmanifest?v=6" />
     <meta name="theme-color" content="#131314" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="STEM Tutor" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/pwa-assets/apple-touch-icon.png?v=5" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=5" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-assets/icon-192.png?v=5" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-assets/icon-512.png?v=5" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/pwa-assets/apple-touch-icon.png?v=6" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=6" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-assets/icon-192.png?v=6" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-assets/icon-512.png?v=6" />
     <style>
       #stem-boot-splash {
         position: fixed;
@@ -66,6 +67,19 @@ _PWA_HEAD_INJECT = """
         window.__pwaInstalled =
           (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
           Boolean(window.navigator.standalone);
+
+        // Pin STEM favicon if Streamlit React momentarily resets shortcut icon to ./favicon.png
+        try {
+          var headObs = new MutationObserver(function () {
+            var sc = document.querySelector("link[rel='shortcut icon']");
+            if (sc && (sc.getAttribute("href") === "./favicon.png" || sc.getAttribute("href") === "/favicon.png")) {
+              sc.setAttribute("href", "/favicon.png?v=6");
+            }
+          });
+          if (document.head) {
+            headObs.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+          }
+        } catch (_) {}
 
         window.addEventListener("beforeinstallprompt", function (event) {
           event.preventDefault();
@@ -128,7 +142,7 @@ _PWA_HEAD_INJECT = """
 
 _BOOT_SPLASH_HTML = """
     <div id="stem-boot-splash" role="status" aria-live="polite">
-      <img src="/pwa-assets/icon-192.png?v=5" alt="STEM Tutor" />
+      <img src="/pwa-assets/icon-192.png?v=6" alt="STEM Tutor" />
       <div class="stem-splash-msg">Waking up STEM Tutor, this can take a moment…</div>
     </div>
 """
@@ -140,15 +154,18 @@ def _inject_pwa_head(html_bytes: bytes) -> bytes:
     if 'rel="manifest"' in html_text:
         return html_bytes
 
-    html_text = html_text.replace(
-        "<title>Streamlit</title>",
+    html_text = re.sub(
+        r"<title>.*?</title>",
         "<title>STEM Tutor — AI Learning Studio</title>",
-        1,
+        html_text,
+        count=1,
+        flags=re.IGNORECASE | re.DOTALL,
     )
-    html_text = html_text.replace(
-        '<link rel="shortcut icon" href="./favicon.png" />',
-        '<link rel="shortcut icon" type="image/png" href="/favicon.png?v=5" />',
-        1,
+    html_text = re.sub(
+        r'<link[^>]+rel=["\'](?:shortcut\s+)?icon["\'][^>]*>',
+        '<link rel="shortcut icon" type="image/png" href="/favicon.png?v=6" />',
+        html_text,
+        flags=re.IGNORECASE,
     )
 
     if "</head>" in html_text:
@@ -169,11 +186,30 @@ class PWAHtmlMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope.get("method") != "GET"
-            or scope.get("path") not in ("/", "")
-        ):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+        method = scope.get("method", "GET")
+        if path in ("/static/favicon.png", "/app/static/favicon.png") and method in ("GET", "HEAD"):
+            favicon_path = ICON_DIR / "favicon.png"
+            if favicon_path.is_file():
+                body = b"" if method == "HEAD" else favicon_path.read_bytes()
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 200,
+                        "headers": [
+                            (b"content-type", b"image/png"),
+                            (b"cache-control", b"no-cache, must-revalidate"),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
+
+        if method != "GET" or path not in ("/", "", "/index.html"):
             await self.app(scope, receive, send)
             return
 
@@ -299,16 +335,35 @@ async def serve_favicon_ico(_request: Request) -> FileResponse:
     )
 
 
-async def serve_pwa_icon(request: Request) -> Response:
-    filename = request.path_params.get("filename", "")
+async def _serve_named_icon(filename: str) -> Response:
     target = (ICON_DIR / filename).resolve()
     if not target.is_file() or not target.is_relative_to(ICON_DIR):
         return Response("Not found", status_code=404)
     return FileResponse(
         target,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=0, must-revalidate"},
+        headers={"Cache-Control": "no-cache, must-revalidate"},
     )
+
+
+async def serve_pwa_icon(request: Request) -> Response:
+    return await _serve_named_icon(request.path_params.get("filename", ""))
+
+
+async def serve_apple_touch_icon(_request: Request) -> Response:
+    return await _serve_named_icon("apple-touch-icon.png")
+
+
+async def serve_icon_192(_request: Request) -> Response:
+    return await _serve_named_icon("icon-192.png")
+
+
+async def serve_icon_512(_request: Request) -> Response:
+    return await _serve_named_icon("icon-512.png")
+
+
+async def serve_icon_maskable_512(_request: Request) -> Response:
+    return await _serve_named_icon("icon-maskable-512.png")
 
 
 async def serve_vendor_asset(request: Request) -> Response:
@@ -331,6 +386,11 @@ app = st.App(
     routes=[
         Route("/favicon.png", serve_favicon_png, methods=["GET"]),
         Route("/favicon.ico", serve_favicon_ico, methods=["GET"]),
+        Route("/apple-touch-icon.png", serve_apple_touch_icon, methods=["GET"]),
+        Route("/apple-touch-icon-precomposed.png", serve_apple_touch_icon, methods=["GET"]),
+        Route("/icon-192.png", serve_icon_192, methods=["GET"]),
+        Route("/icon-512.png", serve_icon_512, methods=["GET"]),
+        Route("/icon-maskable-512.png", serve_icon_maskable_512, methods=["GET"]),
         Route("/manifest.webmanifest", serve_manifest, methods=["GET"]),
         Route("/manifest.json", serve_manifest, methods=["GET"]),
         Route("/sw.js", serve_service_worker, methods=["GET"]),
