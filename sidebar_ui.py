@@ -448,6 +448,81 @@ _SIDEBAR_CSS = """
   color: #F28B82;
 }
 
+.sb-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 2px 4px;
+}
+
+.sb-filter-pill {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #9AA0A6;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.sb-filter-pill:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #E2E8F0;
+}
+
+.sb-filter-pill.active {
+  background: rgba(66, 133, 244, 0.22);
+  border-color: rgba(138, 180, 248, 0.5);
+  color: #C2E7FF;
+  font-weight: 600;
+}
+
+.sb-clear-btn {
+  border: 0;
+  background: transparent;
+  color: #9AA0A6;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.sb-clear-btn:hover {
+  background: rgba(242, 139, 130, 0.14);
+  color: #F28B82;
+}
+
+.sb-subj-tag {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #9AA0A6;
+  flex-shrink: 0;
+  text-transform: capitalize;
+}
+
+.sb-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(138, 180, 248, 0.55);
+  background: rgba(12, 16, 28, 0.9);
+  color: #F8FAFC;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
 /* ── Empty Card ── */
 .sb-empty-card {
   margin-top: 2px;
@@ -599,28 +674,63 @@ _SIDEBAR_CSS = """
   font-weight: 600;
 }
 
-/* Toolkit 2-Button Row */
+.sb-toggle-row {
+  width: 100%;
+  height: 29px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.24);
+  color: #CBD5E1;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+.sb-toggle-row:hover {
+  border-color: rgba(138, 180, 248, 0.35);
+  color: #F8FAFC;
+}
+.sb-toggle-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #9AA0A6;
+}
+.sb-toggle-row.active .sb-toggle-pill {
+  background: rgba(66, 133, 244, 0.26);
+  color: #C2E7FF;
+}
+
+/* Toolkit 3-Button Row */
 .sb-tools-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .sb-tool-btn {
   height: 34px;
-  padding: 0 9px;
+  padding: 0 6px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #CBD5E1;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
@@ -851,20 +961,32 @@ _SIDEBAR_HTML = """
         <span class="sb-ctrl-label">AI Model</span>
         <div id="sb-model-seg" class="sb-seg-2x2"></div>
       </div>
+      <div class="sb-ctrl-group">
+        <button id="sb-hide-imgs-btn" type="button" class="sb-toggle-row">
+          <span>Hide answer images</span>
+          <span id="sb-hide-imgs-pill" class="sb-toggle-pill">Off</span>
+        </button>
+      </div>
     </div>
 
     <div class="sb-tools-grid">
       <button id="sb-formulas-btn" type="button" class="sb-tool-btn">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M18 4H6l7 8-7 8h12"/>
         </svg>
         <span>Formulas</span>
       </button>
+      <button id="sb-progress-btn" type="button" class="sb-tool-btn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
+        </svg>
+        <span>Progress</span>
+      </button>
       <button id="sb-export-btn" type="button" class="sb-tool-btn">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
         </svg>
-        <span>Export .md</span>
+        <span>Export</span>
       </button>
     </div>
 
@@ -899,7 +1021,18 @@ const GEM_ICONS = {
 
 const ICON_CHAT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
 const ICON_PIN = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+const ICON_EDIT = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+const ICON_CHECK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 const ICON_TRASH = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
+const SUBJECT_FILTERS = [
+  ["all", "All"],
+  ["math", "Math"],
+  ["physics", "Physics"],
+  ["cs", "CS"],
+  ["chemistry", "Chem"],
+  ["biology", "Bio"],
+];
 
 function makeSvg(svgMarkup) {
   const wrap = document.createElement("span");
@@ -913,7 +1046,7 @@ export default function (component) {
 
   let ui = uiStateByRoot.get(parentElement);
   if (!ui) {
-    ui = { search: "", settingsOpen: false };
+    ui = { search: "", subjectFilter: "all", editingConvId: null, settingsOpen: false };
     uiStateByRoot.set(parentElement, ui);
   }
   ui.data = data;
@@ -945,6 +1078,7 @@ export default function (component) {
   const styleSeg = root.querySelector("#sb-style-seg");
   const modelSeg = root.querySelector("#sb-model-seg");
   const formulasBtn = root.querySelector("#sb-formulas-btn");
+  const progressBtn = root.querySelector("#sb-progress-btn");
   const exportBtn = root.querySelector("#sb-export-btn");
   const accountBtn = root.querySelector("#sb-account-btn");
   const accAvatar = root.querySelector("#sb-acc-avatar");
@@ -957,21 +1091,13 @@ export default function (component) {
 
   newBtn.onclick = () => emit("new_chat");
   formulasBtn.onclick = () => emit("open_formulas");
+  if (progressBtn) progressBtn.onclick = () => emit("open_progress");
   if (authRowBtn) authRowBtn.onclick = () => emit("open_account");
 
   exportBtn.disabled = !data.hasMessages;
-  exportBtn.title = data.hasMessages ? "Download study notes as Markdown" : "Send a message first to export notes";
+  exportBtn.title = data.hasMessages ? "Export study notes (Markdown, HTML, PDF)" : "Send a message first to export notes";
   exportBtn.onclick = () => {
-    if (!ui.data?.exportMarkdown) return;
-    const blob = new Blob([ui.data.exportMarkdown], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = ui.data.exportFilename || "STEM_Study_Notes.md";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    emit("open_export");
   };
 
   const syncSettingsVisibility = () => {
@@ -1021,8 +1147,20 @@ export default function (component) {
   // Render Thread List
   const renderThreads = () => {
     const q = (ui.search || "").trim().toLowerCase();
+    const subjFilter = ui.subjectFilter || "all";
     const allThreads = ui.data?.conversations || [];
-    const filtered = q ? allThreads.filter((t) => (t.title || "").toLowerCase().includes(q)) : allThreads;
+    const filtered = allThreads.filter((t) => {
+      const subj = (t.subject || "general").toLowerCase();
+      if (subjFilter !== "all") {
+        if ((subjFilter === "chemistry" || subjFilter === "biology") && subj === "chem_bio") {
+          // legacy combined tag matches Chem/Bio pills
+        } else if (subj !== subjFilter) {
+          return false;
+        }
+      }
+      if (q && !(t.title || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
 
     scrollBox.innerHTML = "";
     searchClear.hidden = !ui.search;
@@ -1032,12 +1170,43 @@ export default function (component) {
     const hdrTitle = document.createElement("span");
     hdrTitle.className = "sb-sec-title";
     hdrTitle.textContent = q ? "Search results" : "Recent chats";
+    const hdrRight = document.createElement("span");
+    hdrRight.style.display = "inline-flex";
+    hdrRight.style.alignItems = "center";
+    hdrRight.style.gap = "6px";
     const hdrCount = document.createElement("span");
     hdrCount.className = "sb-sec-badge";
     hdrCount.textContent = String(filtered.length);
+    hdrRight.appendChild(hdrCount);
+    if (allThreads.length > 0) {
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "sb-clear-btn";
+      clearBtn.title = "Clear all conversation history";
+      clearBtn.textContent = "Clear";
+      clearBtn.onclick = () => emit("clear_all_request");
+      hdrRight.appendChild(clearBtn);
+    }
     hdr.appendChild(hdrTitle);
-    hdr.appendChild(hdrCount);
+    hdr.appendChild(hdrRight);
     scrollBox.appendChild(hdr);
+
+    if (allThreads.length > 0) {
+      const filterBar = document.createElement("div");
+      filterBar.className = "sb-filter-pills";
+      for (const [fKey, fLabel] of SUBJECT_FILTERS) {
+        const fp = document.createElement("button");
+        fp.type = "button";
+        fp.className = "sb-filter-pill" + (subjFilter === fKey ? " active" : "");
+        fp.textContent = fLabel;
+        fp.onclick = () => {
+          ui.subjectFilter = fKey;
+          renderThreads();
+        };
+        filterBar.appendChild(fp);
+      }
+      scrollBox.appendChild(filterBar);
+    }
 
     if (filtered.length === 0) {
       const empty = document.createElement("div");
@@ -1050,12 +1219,12 @@ export default function (component) {
 
       const eTitle = document.createElement("div");
       eTitle.className = "sb-empty-t";
-      eTitle.textContent = q ? "No matching chats" : "No conversations yet";
+      eTitle.textContent = q || subjFilter !== "all" ? "No matching chats" : "No conversations yet";
 
       const eSub = document.createElement("div");
       eSub.className = "sb-empty-s";
-      eSub.textContent = q
-        ? "Try another keyword or clear search."
+      eSub.textContent = q || subjFilter !== "all"
+        ? "Try another keyword or subject filter."
         : "Ask any STEM question or pick a Gem above.";
 
       empty.appendChild(eIco);
@@ -1085,6 +1254,7 @@ export default function (component) {
 
       for (const conv of list) {
         const isActive = conv.id === ui.data.currentConvId;
+        const isEditing = ui.editingConvId === conv.id;
         const row = document.createElement("div");
         row.className = "sb-thread-row" + (isActive ? " active" : "");
         row.setAttribute("role", "button");
@@ -1095,50 +1265,115 @@ export default function (component) {
         rIco.setAttribute("aria-hidden", "true");
         rIco.appendChild(makeSvg(conv.pinned ? ICON_PIN : ICON_CHAT));
 
-        const rTitle = document.createElement("span");
-        rTitle.className = "sb-thread-title";
-        rTitle.textContent = conv.title || "Untitled STEM chat";
-        rTitle.title = conv.title || "Untitled STEM chat";
-
-        const acts = document.createElement("div");
-        acts.className = "sb-row-actions";
-
-        const pinBtn = document.createElement("button");
-        pinBtn.type = "button";
-        pinBtn.className = "sb-icon-act" + (conv.pinned ? " pinned" : "");
-        pinBtn.title = conv.pinned ? "Unpin chat" : "Pin chat";
-        pinBtn.setAttribute("aria-label", conv.pinned ? "Unpin chat" : "Pin chat");
-        pinBtn.appendChild(makeSvg(ICON_PIN));
-        pinBtn.onclick = (e) => {
-          e.stopPropagation();
-          emit("pin_conv", conv.id);
-        };
-
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "sb-icon-act del";
-        delBtn.title = "Delete chat";
-        delBtn.setAttribute("aria-label", "Delete chat");
-        delBtn.appendChild(makeSvg(ICON_TRASH));
-        delBtn.onclick = (e) => {
-          e.stopPropagation();
-          emit("delete_conv", conv.id);
-        };
-
-        acts.appendChild(pinBtn);
-        acts.appendChild(delBtn);
-
         row.appendChild(rIco);
-        row.appendChild(rTitle);
-        row.appendChild(acts);
 
-        row.onclick = () => emit("select_conv", conv.id);
-        row.onkeydown = (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            emit("select_conv", conv.id);
+        if (isEditing) {
+          const inp = document.createElement("input");
+          inp.type = "text";
+          inp.className = "sb-rename-input";
+          inp.value = conv.title || "";
+          inp.setAttribute("aria-label", "Rename conversation");
+          inp.onclick = (e) => e.stopPropagation();
+
+          const commitRename = () => {
+            const nextTitle = (inp.value || "").trim();
+            ui.editingConvId = null;
+            if (nextTitle && nextTitle !== conv.title) {
+              emit("rename_conv", { id: conv.id, title: nextTitle });
+            } else {
+              renderThreads();
+            }
+          };
+
+          inp.onkeydown = (e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitRename();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              ui.editingConvId = null;
+              renderThreads();
+            }
+          };
+
+          const saveBtn = document.createElement("button");
+          saveBtn.type = "button";
+          saveBtn.className = "sb-icon-act pinned";
+          saveBtn.title = "Save title";
+          saveBtn.appendChild(makeSvg(ICON_CHECK));
+          saveBtn.onclick = (e) => {
+            e.stopPropagation();
+            commitRename();
+          };
+
+          row.appendChild(inp);
+          row.appendChild(saveBtn);
+          setTimeout(() => inp.focus(), 10);
+        } else {
+          const rTitle = document.createElement("span");
+          rTitle.className = "sb-thread-title";
+          rTitle.textContent = conv.title || "Untitled STEM chat";
+          rTitle.title = conv.title || "Untitled STEM chat";
+
+          const acts = document.createElement("div");
+          acts.className = "sb-row-actions";
+
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "sb-icon-act";
+          editBtn.title = "Rename chat";
+          editBtn.setAttribute("aria-label", "Rename chat");
+          editBtn.appendChild(makeSvg(ICON_EDIT));
+          editBtn.onclick = (e) => {
+            e.stopPropagation();
+            ui.editingConvId = conv.id;
+            renderThreads();
+          };
+
+          const pinBtn = document.createElement("button");
+          pinBtn.type = "button";
+          pinBtn.className = "sb-icon-act" + (conv.pinned ? " pinned" : "");
+          pinBtn.title = conv.pinned ? "Unpin chat" : "Pin chat";
+          pinBtn.setAttribute("aria-label", conv.pinned ? "Unpin chat" : "Pin chat");
+          pinBtn.appendChild(makeSvg(ICON_PIN));
+          pinBtn.onclick = (e) => {
+            e.stopPropagation();
+            emit("pin_conv", conv.id);
+          };
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "sb-icon-act del";
+          delBtn.title = "Delete chat";
+          delBtn.setAttribute("aria-label", "Delete chat");
+          delBtn.appendChild(makeSvg(ICON_TRASH));
+          delBtn.onclick = (e) => {
+            e.stopPropagation();
+            emit("delete_conv", conv.id);
+          };
+
+          acts.appendChild(editBtn);
+          acts.appendChild(pinBtn);
+          acts.appendChild(delBtn);
+
+          row.appendChild(rTitle);
+          if (conv.subject && conv.subject !== "general" && subjFilter === "all") {
+            const sTag = document.createElement("span");
+            sTag.className = "sb-subj-tag";
+            sTag.textContent = conv.subject === "chemistry" ? "chem" : conv.subject === "biology" ? "bio" : conv.subject;
+            row.appendChild(sTag);
           }
-        };
+          row.appendChild(acts);
+
+          row.onclick = () => emit("select_conv", conv.id);
+          row.onkeydown = (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              emit("select_conv", conv.id);
+            }
+          };
+        }
 
         grp.appendChild(row);
       }
@@ -1191,20 +1426,30 @@ export default function (component) {
     styleSeg.appendChild(b);
   }
 
+  const selectedMdl = data.selectedModel || data.activeModel;
   modelSeg.innerHTML = "";
   for (const mdl of data.models || []) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "sb-model-btn" + (mdl.id === data.activeModel ? " active" : "");
+    b.className = "sb-model-btn" + (mdl.id === selectedMdl ? " active" : "");
     b.textContent = mdl.short;
     b.title = mdl.label;
     b.onclick = () => emit("set_model", mdl.id);
     modelSeg.appendChild(b);
   }
 
-  const activeModelObj = (data.models || []).find((m) => m.id === data.activeModel);
-  const modelText = activeModelObj ? (activeModelObj.workspace || activeModelObj.label) : data.activeModel;
+  const activeModelObj = (data.models || []).find((m) => m.id === selectedMdl);
+  const modelText = activeModelObj ? (activeModelObj.workspace || activeModelObj.label) : (data.selectedModelLabel || selectedMdl);
   accSummary.textContent = `${modelText} · ${data.tutorLevel}`;
+
+  const hideImgsBtn = root.querySelector("#sb-hide-imgs-btn");
+  const hideImgsPill = root.querySelector("#sb-hide-imgs-pill");
+  if (hideImgsBtn && hideImgsPill) {
+    const isHidden = Boolean(data.hideImages);
+    hideImgsBtn.classList.toggle("active", isHidden);
+    hideImgsPill.textContent = isHidden ? "On" : "Off";
+    hideImgsBtn.onclick = () => emit("set_hide_images", !isHidden);
+  }
 
   const acc = data.account || {};
   if (accAvatar) {

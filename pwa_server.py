@@ -1,8 +1,9 @@
-"""ASGI entrypoint wrapping app.py with PWA routes, manifest, Service Worker, and head injection."""
+"""ASGI entrypoint wrapping app.py with PWA routes, manifest, Service Worker, offline assets, and head injection."""
 
 from __future__ import annotations
 
 import gzip
+import mimetypes
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = BASE_DIR / "public"
+VENDOR_DIR = (PUBLIC_DIR / "vendor").resolve()
 ICON_DIR = (BASE_DIR / "static" / "icons").resolve()
 
 _PWA_HEAD_INJECT = """
@@ -26,10 +28,36 @@ _PWA_HEAD_INJECT = """
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="STEM Tutor" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/pwa-assets/apple-touch-icon.png?v=4" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=4" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-assets/icon-192.png?v=4" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-assets/icon-512.png?v=4" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/pwa-assets/apple-touch-icon.png?v=5" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=5" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-assets/icon-192.png?v=5" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-assets/icon-512.png?v=5" />
+    <style>
+      #stem-boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 999999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: #131314;
+        color: #E3E3E3;
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+        transition: opacity 220ms ease;
+      }
+      #stem-boot-splash img {
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        object-fit: cover;
+      }
+      #stem-boot-splash .stem-splash-msg {
+        font-size: 0.92rem;
+        color: #9AA0A6;
+      }
+    </style>
     <script>
       (function () {
         if (window.__stemPwaBootstrapped) return;
@@ -49,6 +77,31 @@ _PWA_HEAD_INJECT = """
           window.__pwaDeferredPrompt = null;
           window.__pwaInstalled = true;
           window.dispatchEvent(new CustomEvent("pwa-installed"));
+        });
+
+        function hideSplashWhenReady() {
+          var splash = document.getElementById("stem-boot-splash");
+          if (!splash) return;
+          var hasApp = document.querySelector("[data-testid='stApp']");
+          if (hasApp) {
+            splash.style.opacity = "0";
+            setTimeout(function () {
+              if (splash.parentNode) splash.parentNode.removeChild(splash);
+            }, 240);
+          }
+        }
+
+        document.addEventListener("DOMContentLoaded", function () {
+          var root = document.getElementById("root");
+          if (root) {
+            var obs = new MutationObserver(hideSplashWhenReady);
+            obs.observe(root, { childList: true, subtree: true });
+          }
+          setInterval(hideSplashWhenReady, 250);
+          setTimeout(function () {
+            var splash = document.getElementById("stem-boot-splash");
+            if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+          }, 12000);
         });
 
         if ("serviceWorker" in navigator) {
@@ -73,9 +126,16 @@ _PWA_HEAD_INJECT = """
     </script>
 """
 
+_BOOT_SPLASH_HTML = """
+    <div id="stem-boot-splash" role="status" aria-live="polite">
+      <img src="/pwa-assets/icon-192.png?v=5" alt="STEM Tutor" />
+      <div class="stem-splash-msg">Waking up STEM Tutor, this can take a moment…</div>
+    </div>
+"""
+
 
 def _inject_pwa_head(html_bytes: bytes) -> bytes:
-    """Inject PWA manifest, meta tags, and SW registration into root HTML."""
+    """Inject PWA manifest, meta tags, splash preloader, and SW registration into root HTML."""
     html_text = html_bytes.decode("utf-8", errors="replace")
     if 'rel="manifest"' in html_text:
         return html_bytes
@@ -87,7 +147,7 @@ def _inject_pwa_head(html_bytes: bytes) -> bytes:
     )
     html_text = html_text.replace(
         '<link rel="shortcut icon" href="./favicon.png" />',
-        '<link rel="shortcut icon" type="image/png" href="/favicon.png?v=4" />',
+        '<link rel="shortcut icon" type="image/png" href="/favicon.png?v=5" />',
         1,
     )
 
@@ -95,6 +155,9 @@ def _inject_pwa_head(html_bytes: bytes) -> bytes:
         html_text = html_text.replace("</head>", f"{_PWA_HEAD_INJECT}\n  </head>", 1)
     else:
         html_text = f"{_PWA_HEAD_INJECT}\n{html_text}"
+
+    if "<body>" in html_text and "stem-boot-splash" not in html_text:
+        html_text = html_text.replace("<body>", f"<body>\n{_BOOT_SPLASH_HTML}", 1)
 
     return html_text.encode("utf-8")
 
@@ -212,6 +275,14 @@ async def serve_offline(_request: Request) -> FileResponse:
     )
 
 
+async def serve_waking(_request: Request) -> FileResponse:
+    return FileResponse(
+        PUBLIC_DIR / "waking.html",
+        media_type="text/html; charset=utf-8",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
 async def serve_favicon_png(_request: Request) -> FileResponse:
     return FileResponse(
         ICON_DIR / "favicon.png",
@@ -240,6 +311,21 @@ async def serve_pwa_icon(request: Request) -> Response:
     )
 
 
+async def serve_vendor_asset(request: Request) -> Response:
+    filepath = request.path_params.get("filepath", "")
+    target = (VENDOR_DIR / filepath).resolve()
+    if not target.is_file() or not target.is_relative_to(VENDOR_DIR):
+        return Response("Not found", status_code=404)
+    media_type, _ = mimetypes.guess_type(str(target))
+    if target.suffix == ".woff2":
+        media_type = "font/woff2"
+    return FileResponse(
+        target,
+        media_type=media_type or "application/octet-stream",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 app = st.App(
     str(BASE_DIR / "app.py"),
     routes=[
@@ -249,7 +335,9 @@ app = st.App(
         Route("/manifest.json", serve_manifest, methods=["GET"]),
         Route("/sw.js", serve_service_worker, methods=["GET"]),
         Route("/offline.html", serve_offline, methods=["GET"]),
+        Route("/waking.html", serve_waking, methods=["GET"]),
         Route("/pwa-assets/{filename:path}", serve_pwa_icon, methods=["GET"]),
+        Route("/vendor/{filepath:path}", serve_vendor_asset, methods=["GET"]),
     ],
     middleware=[Middleware(PWAHtmlMiddleware)],
 )

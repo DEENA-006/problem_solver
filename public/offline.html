@@ -4,105 +4,467 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#131314" />
-  <title>Offline — STEM Tutor</title>
+  <title>Offline Study Mode — STEM Tutor</title>
+  <link rel="icon" type="image/png" href="/pwa-assets/icon-192.png?v=5" />
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
   <style>
     :root {
       color-scheme: dark;
+      --bg: #131314;
+      --surface: #1E1F20;
+      --surface-2: #282A2C;
+      --border: rgba(255, 255, 255, 0.1);
+      --blue: #8AB4F8;
+      --text: #E3E3E3;
+      --muted: #9AA0A6;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
       display: flex;
       align-items: center;
-      justify-content: center;
-      padding: 24px;
-      background: radial-gradient(circle at 25% 20%, rgba(66, 133, 244, 0.14), transparent 45%), #131314;
-      color: #E3E3E3;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 18px;
+      background: #18191D;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
     }
-    .card {
-      max-width: 440px;
-      width: 100%;
-      padding: 32px 28px;
-      border-radius: 20px;
-      background: #1E1F20;
-      border: 1px solid rgba(138, 180, 248, 0.2);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-      text-align: center;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
     }
-    .emblem {
-      width: 60px;
-      height: 60px;
-      margin: 0 auto 18px;
-      border-radius: 16px;
-      background: rgba(66, 133, 244, 0.12);
-      border: 1px solid rgba(138, 180, 248, 0.28);
-      display: grid;
-      place-items: center;
-      overflow: hidden;
-      padding: 0;
-    }
-    .emblem img {
-      width: 100%;
-      height: 100%;
+    .brand img {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
       object-fit: cover;
-      display: block;
     }
-    h1 {
-      margin: 0 0 10px;
-      font-size: 1.45rem;
+    .brand-title {
       font-weight: 650;
-      letter-spacing: -0.02em;
+      font-size: 0.98rem;
       color: #F8FAFC;
     }
-    p {
-      margin: 0 0 24px;
-      font-size: 0.94rem;
-      line-height: 1.6;
-      color: #9AA0A6;
-    }
-    button {
-      appearance: none;
-      border: 1px solid rgba(138, 180, 248, 0.42);
-      background: linear-gradient(135deg, rgba(66, 133, 244, 0.26), rgba(155, 114, 203, 0.22));
-      color: #E8F0FE;
-      font: inherit;
-      font-size: 0.9rem;
+    .offline-pill {
+      font-size: 0.74rem;
       font-weight: 600;
-      padding: 11px 22px;
+      color: #FDE68A;
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 9999px;
+      padding: 3px 10px;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-btn, .retry-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 14px;
       border-radius: 9999px;
       cursor: pointer;
-      transition: transform 150ms ease, border-color 150ms ease, background 150ms ease;
     }
-    button:hover {
-      transform: translateY(-1px);
-      border-color: rgba(138, 180, 248, 0.72);
+    .tab-btn.active {
+      background: rgba(66, 133, 244, 0.22);
+      border-color: rgba(138, 180, 248, 0.55);
+      color: #C2E7FF;
     }
-    .status {
-      margin-top: 16px;
-      font-size: 0.78rem;
-      color: #747775;
+    .retry-btn {
+      background: linear-gradient(135deg, rgba(66, 133, 244, 0.28), rgba(155, 114, 203, 0.22));
+      border-color: rgba(138, 180, 248, 0.5);
+      color: #E8F0FE;
+    }
+    .layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 290px minmax(0, 1fr);
+      min-height: 0;
+    }
+    .sidebar {
+      border-right: 1px solid var(--border);
+      background: #17181B;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .search-box, .acct-select {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.84rem;
+    }
+    .thread-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .thread-item {
+      text-align: left;
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #CBD5E1;
+      font: inherit;
+      font-size: 0.84rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .thread-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .thread-item.active {
+      background: rgba(138, 180, 248, 0.16);
+      border-color: rgba(138, 180, 248, 0.35);
+      color: #F8FAFC;
+    }
+    .thread-meta {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .main {
+      padding: 20px 24px 48px;
+      overflow-y: auto;
+      max-width: 860px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .msg {
+      margin-bottom: 16px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      line-height: 1.7;
+      font-size: 0.94rem;
+    }
+    .msg.user {
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .msg.assistant {
+      background: rgba(30, 31, 32, 0.45);
+      border: 1px solid rgba(138, 180, 248, 0.14);
+    }
+    .msg-role {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--blue);
+      margin-bottom: 6px;
+    }
+    .msg img {
+      max-width: 260px;
+      border-radius: 10px;
+      margin: 6px 0 10px;
+      display: block;
+    }
+    .msg pre {
+      background: #18191D;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+    }
+    .formula-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .formula-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .formula-card h3 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      color: #C2E7FF;
+    }
+    .formula-card li {
+      margin-bottom: 8px;
+      line-height: 1.55;
+      font-size: 0.9rem;
+    }
+    .empty-state {
+      padding: 36px 20px;
+      text-align: center;
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+      color: var(--muted);
+    }
+    @media (max-width: 760px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--border); max-height: 240px; }
+      .main { padding: 16px 14px 36px; }
     }
   </style>
 </head>
 <body>
-  <main class="card">
-    <div class="emblem" aria-hidden="true">
-      <img src="/pwa-assets/icon-192.png?v=4" alt="STEM Tutor" />
+  <header class="topbar">
+    <div class="brand">
+      <img src="/pwa-assets/icon-192.png?v=5" alt="STEM Tutor" />
+      <span class="brand-title">STEM Tutor</span>
+      <span class="offline-pill" id="net-pill">Offline · Read-Only</span>
     </div>
-    <h1>You are currently offline</h1>
-    <p>
-      STEM Tutor needs an active internet connection to run live step-by-step AI explanations.
-      Reconnect to resume your study session.
-    </p>
-    <button type="button" onclick="window.location.reload()">Retry connection</button>
-    <div class="status" id="net-status">Waiting for network…</div>
+    <div class="topbar-actions">
+      <button type="button" class="tab-btn active" id="tab-chats">Saved Chats</button>
+      <button type="button" class="tab-btn" id="tab-formulas">Formulas Reference</button>
+      <button type="button" class="retry-btn" onclick="window.location.href='/'">Reconnect</button>
+    </div>
+  </header>
+
+  <div class="layout" id="chats-view">
+    <aside class="sidebar">
+      <select id="workspace-select" class="acct-select" aria-label="Workspace"></select>
+      <input id="search-input" class="search-box" type="search" placeholder="Search offline chats…" />
+      <div class="thread-list" id="thread-list"></div>
+    </aside>
+    <main class="main" id="chat-body"></main>
+  </div>
+
+  <main class="main" id="formulas-view" hidden>
+    <div class="formula-grid">
+      <section class="formula-card">
+        <h3>Physics</h3>
+        <ul>
+          <li>Speed of light: $c = 2.998 \times 10^8\text{ m/s}$</li>
+          <li>Planck's constant: $h = 6.626 \times 10^{-34}\text{ J}\cdot\text{s}$</li>
+          <li>Newton's 2nd Law: $\mathbf{F} = \frac{d\mathbf{p}}{dt} = m\mathbf{a}$</li>
+          <li>Lorentz Force: $\mathbf{F} = q(\mathbf{E} + \mathbf{v} \times \mathbf{B})$</li>
+          <li>Time Dilation: $\Delta t' = \frac{\Delta t}{\sqrt{1 - v^2/c^2}}$</li>
+        </ul>
+      </section>
+      <section class="formula-card">
+        <h3>Mathematics</h3>
+        <ul>
+          <li>Quadratic Formula: $x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$</li>
+          <li>Product Rule: $(uv)' = u'v + uv'$</li>
+          <li>Integration by Parts: $\int u\,dv = uv - \int v\,du$</li>
+          <li>Euler's Formula: $e^{i\theta} = \cos\theta + i\sin\theta$</li>
+          <li>Taylor Series: $f(x) = \sum_{n=0}^{\infty} \frac{f^{(n)}(a)}{n!}(x - a)^n$</li>
+        </ul>
+      </section>
+      <section class="formula-card">
+        <h3>Chemistry</h3>
+        <ul>
+          <li>Ideal Gas Law: $PV = nRT$ ($R = 8.314\text{ J/(mol}\cdot\text{K)}$)</li>
+          <li>Gibbs Free Energy: $\Delta G = \Delta H - T\Delta S = -RT\ln K$</li>
+          <li>Henderson-Hasselbalch: $\text{pH} = \text{p}K_a + \log\left(\frac{[\text{A}^-]}{[\text{HA}]}\right)$</li>
+          <li>Nernst Equation: $E = E^\circ - \frac{RT}{nF}\ln Q$</li>
+        </ul>
+      </section>
+      <section class="formula-card">
+        <h3>Biology</h3>
+        <ul>
+          <li>Central Dogma: $\text{DNA} \rightarrow \text{mRNA} \rightarrow \text{Protein}$</li>
+          <li>Michaelis-Menten: $v_0 = \frac{V_{\max}[S]}{K_m + [S]}$</li>
+          <li>Hardy-Weinberg: $p^2 + 2pq + q^2 = 1$</li>
+        </ul>
+      </section>
+    </div>
   </main>
+
+  <script defer src="/vendor/katex/katex.min.js"></script>
+  <script defer src="/vendor/katex/auto-render.min.js"></script>
   <script>
+    const STORE_PREFIX = "stem_tutor_store_v1::";
+    let allWorkspaces = {};
+    let currentKey = "guest";
+    let selectedConvId = null;
+
+    function esc(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderMath(el) {
+      if (window.renderMathInElement && el) {
+        try {
+          window.renderMathInElement(el, {
+            delimiters: [
+              { left: "$$", right: "$$", display: true },
+              { left: "$", right: "$", display: false }
+            ],
+            throwOnError: false
+          });
+        } catch (_) {}
+      }
+    }
+
+    function formatContent(raw) {
+      let text = String(raw || "");
+      text = text.replace(/```(?:image_query|plot_spec)\s*[\s\S]*?```/gi, "");
+      // Split out fenced code blocks first cleanly
+      const parts = text.trim().split(/(```[\s\S]*?```)/g);
+      return parts.map((part) => {
+        if (part.startsWith("```") && part.endsWith("```")) {
+          const inner = part.replace(/^```[^\n]*\n?/, "").replace(/```$/, "");
+          return `<pre><code>${esc(inner)}</code></pre>`;
+        }
+        return esc(part).replace(/\n/g, "<br>");
+      }).join("");
+    }
+
+    function loadStores() {
+      allWorkspaces = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(STORE_PREFIX)) {
+            const uk = k.slice(STORE_PREFIX.length);
+            const parsed = JSON.parse(localStorage.getItem(k) || "{}");
+            if (parsed && Array.isArray(parsed.conversations)) {
+              allWorkspaces[uk] = parsed;
+            }
+          }
+        }
+        const authRaw = localStorage.getItem("stem_tutor_auth_v2") || localStorage.getItem("stem_tutor_auth_v1");
+        if (authRaw) {
+          const auth = JSON.parse(authRaw);
+          const uk = auth?.activeSession?.userKey || auth?.activeUser?.user_key;
+          if (uk && allWorkspaces[uk]) currentKey = uk;
+        }
+      } catch (_) {}
+
+      const keys = Object.keys(allWorkspaces);
+      if (!allWorkspaces[currentKey] && keys.length) currentKey = keys[0];
+
+      const sel = document.getElementById("workspace-select");
+      sel.innerHTML = "";
+      if (!keys.length) {
+        const opt = document.createElement("option");
+        opt.value = "guest";
+        opt.textContent = "No offline chats cached yet";
+        sel.appendChild(opt);
+      } else {
+        for (const k of keys) {
+          const opt = document.createElement("option");
+          opt.value = k;
+          opt.textContent = k === "guest" ? "Guest Workspace" : k.replace(/^user:/, "");
+          if (k === currentKey) opt.selected = true;
+          sel.appendChild(opt);
+        }
+      }
+      sel.onchange = () => {
+        currentKey = sel.value;
+        selectedConvId = null;
+        renderThreads();
+      };
+    }
+
+    function renderThreads() {
+      const ws = allWorkspaces[currentKey] || { conversations: [] };
+      const q = (document.getElementById("search-input").value || "").trim().toLowerCase();
+      const convs = (ws.conversations || []).filter((c) => !q || (c.title || "").toLowerCase().includes(q));
+      const listEl = document.getElementById("thread-list");
+      listEl.innerHTML = "";
+
+      if (!convs.length) {
+        document.getElementById("chat-body").innerHTML = `<div class="empty-state"><strong>No offline conversations found</strong><br><br>Any chats opened while online are automatically saved on this device for offline study. You can still use the <b>Formulas Reference</b> tab above.</div>`;
+        return;
+      }
+
+      if (!selectedConvId || !convs.some((c) => c.id === selectedConvId)) {
+        selectedConvId = convs[0].id;
+      }
+
+      for (const c of convs) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "thread-item" + (c.id === selectedConvId ? " active" : "");
+        const tag = c.subject && c.subject !== "general" ? c.subject.toUpperCase() : "STEM";
+        const pin = c.pinned ? "📌 " : "";
+        btn.innerHTML = `<span>${pin}${esc(c.title || "STEM chat")}</span><span class="thread-meta">${esc(tag)} · ${(c.messages || []).length} msgs</span>`;
+        btn.onclick = () => {
+          selectedConvId = c.id;
+          renderThreads();
+        };
+        listEl.appendChild(btn);
+      }
+
+      const activeConv = convs.find((c) => c.id === selectedConvId);
+      const bodyEl = document.getElementById("chat-body");
+      if (!activeConv) return;
+
+      bodyEl.innerHTML = activeConv.messages.map((m) => {
+        const roleCls = m.role === "user" ? "user" : "assistant";
+        const roleLabel = m.role === "user" ? "Student" : "STEM Tutor";
+        const stoppedNote = m.stopped ? ` <span style="font-size:0.7rem;color:#FBBF24;">(Stopped)</span>` : "";
+        const imgB64 = (m.images && m.images[0] && m.images[0].b64) || m.image_b64 || "";
+        const imgHtml = imgB64 ? `<img src="data:image/jpeg;base64,${imgB64}" alt="Attached problem" />` : "";
+        const relImgs = Array.isArray(m.relevant_images) ? m.relevant_images : [];
+        const relHtml = relImgs.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px;">${relImgs.map((r) => {
+          const src = r.thumb_b64 ? `data:image/jpeg;base64,${r.thumb_b64}` : (r.thumb_url || r.url || "");
+          if (!src) return "";
+          return `<figure style="margin:0;background:#18191D;border:1px solid rgba(255,255,255,0.1);border-radius:10px;overflow:hidden;"><img src="${esc(src)}" alt="${esc(r.caption || r.title || "Reference image")}" style="width:100%;max-height:150px;object-fit:cover;margin:0;" /><figcaption style="padding:6px 8px;font-size:0.72rem;color:#9AA0A6;">${esc(r.caption || "")} (${esc(r.source_name || "Web")})</figcaption></figure>`;
+        }).join("")}</div>` : "";
+        return `<article class="msg ${roleCls}"><div class="msg-role">${roleLabel}${stoppedNote}</div>${imgHtml}<div>${formatContent(m.content)}</div>${relHtml}</article>`;
+      }).join("");
+      renderMath(bodyEl);
+    }
+
+    const tabChats = document.getElementById("tab-chats");
+    const tabFormulas = document.getElementById("tab-formulas");
+    const chatsView = document.getElementById("chats-view");
+    const formulasView = document.getElementById("formulas-view");
+
+    tabChats.onclick = () => {
+      tabChats.classList.add("active");
+      tabFormulas.classList.remove("active");
+      chatsView.hidden = false;
+      formulasView.hidden = true;
+    };
+    tabFormulas.onclick = () => {
+      tabFormulas.classList.add("active");
+      tabChats.classList.remove("active");
+      chatsView.hidden = true;
+      formulasView.hidden = false;
+      renderMath(formulasView);
+    };
+
+    document.getElementById("search-input").oninput = renderThreads;
+    window.addEventListener("DOMContentLoaded", () => {
+      loadStores();
+      renderThreads();
+    });
+    window.addEventListener("load", () => {
+      renderMath(document.getElementById("chat-body"));
+      renderMath(formulasView);
+    });
     window.addEventListener("online", () => {
-      document.getElementById("net-status").textContent = "Back online — reloading…";
-      window.location.reload();
+      document.getElementById("net-pill").textContent = "Back Online";
+      window.location.href = "/";
     });
   </script>
 </body>

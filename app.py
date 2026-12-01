@@ -14,9 +14,58 @@ from PIL import Image
 import streamlit as st
 
 import chat_memory
+from auth_ui import (
+    handle_google_oauth_callback,
+    render_account_dialog_body,
+    render_auth_dialog_body,
+)
+from doc_inputs import ALLOWED_UPLOAD_TYPES, process_uploaded_files
+from exports import (
+    build_html_export,
+    build_markdown_export,
+    build_pdf_export,
+    render_copy_solution_button,
+)
+from image_search import (
+    auto_extract_image_queries,
+    extract_image_queries,
+    fetch_relevant_images,
+    render_relevant_images_grid,
+    strip_image_query_blocks,
+)
+from llm_helpers import (
+    DEFAULT_MODEL_ID,
+    MODEL_CATALOG,
+    MODEL_OPTIONS,
+    build_candidate_models,
+    build_multimodal_contents,
+    close_open_markdown_fences,
+    extract_message_images,
+    format_friendly_api_error,
+    get_model_friendly_name,
+    get_selectable_models,
+    is_selectable_model,
+    normalize_selected_model,
+)
 from memory_bridge import render_memory_bridge
+from practice import generate_practice_problem, render_practice_panel
+from progress import (
+    record_mistake_or_practice,
+    record_problem_solved,
+    record_quiz_result,
+    render_progress_dialog,
+)
 from pwa_install import render_install_pill
+from quiz import generate_study_deck, render_quiz_flashcard_dialog
+from scroll_helper import render_auto_scroll
 from sidebar_ui import render_sidebar
+from visual_aids import (
+    build_plotly_figure,
+    extract_plot_specs,
+    extract_python_blocks,
+    is_safe_python_snippet,
+    run_python_sandboxed,
+)
 
 
 def _get_hero_icon_data_uri() -> str:
@@ -116,9 +165,10 @@ st.html("""
   --gem-gradient: linear-gradient(120deg, #4285F4 0%, #9B72CB 45%, #D96570 78%, #38BDF8 100%);
 }
 
-html, body, [data-testid="stApp"], [data-testid="stAppViewContainer"] {
+html, body, [data-testid="stApp"], [data-testid="stAppViewContainer"], [data-testid="stMain"] {
   background-color: var(--gem-bg) !important;
   color: var(--gem-text) !important;
+  scroll-behavior: smooth !important;
 }
 
 /* Keep header transparent & preserve sidebar toggle button; hide only Streamlit chrome */
@@ -584,6 +634,33 @@ footer {
   color: var(--gem-blue) !important;
   border-color: var(--gem-border-hover) !important;
 }
+.st-key-stop_generating_btn > button {
+  background: rgba(242, 139, 130, 0.14) !important;
+  border: 1px solid rgba(242, 139, 130, 0.45) !important;
+  border-radius: 9999px !important;
+  color: #FCA5A5 !important;
+  font-weight: 600 !important;
+  min-height: 46px !important;
+  white-space: nowrap !important;
+}
+.st-key-stop_generating_btn > button:hover {
+  background: rgba(242, 139, 130, 0.25) !important;
+  border-color: rgba(242, 139, 130, 0.72) !important;
+  color: #FEE2E2 !important;
+}
+.gem-stopped-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #FCD34D;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  border-radius: 9999px;
+  padding: 2px 9px;
+  margin-top: 6px;
+}
 
 /* ── COMPOSER / CHAT INPUT (Gemini Rounded Pill Box) ── */
 [data-testid="stBottom"],
@@ -762,6 +839,9 @@ Guidelines:
 - Escape literal currency dollar signs as \\$ so they are never treated as math delimiters.
 - Always use syntax-highlighted code blocks for programming problems and include complexity analysis when relevant.
 - Structure solutions clearly with headings or numbered steps so learners can study effortlessly.
+- NEVER draw ASCII art box-and-arrow diagrams (such as +---+ or [Layer] | v [Layer]) inside code blocks; use real visual diagrams/images instead.
+- When the student asks to plot, graph, or visualize a mathematical function, curve, trajectory, or vectors, prefer a fenced ```plot_spec JSON block like {{"title": "...", "x_label": "x", "y_label": "y", "series": [{{"name": "f(x)", "expr": "sin(x)", "x_min": -6.28, "x_max": 6.28}}]}} rather than web images.
+- Whenever real photographs or labeled educational diagrams genuinely help explain the topic (including network/architecture diagrams like OSI or CPU, photography composition/examples, biology/anatomy, circuits, apparatus, chemistry structures, history, geography, or anytime the user asks for images/diagrams/visuals), ALWAYS append one fenced ```image_query block at the very end with 1 to 4 concise English search queries: ```image_query\n{{"queries": ["OSI model 7 layers diagram"], "captions": ["OSI 7-Layer Model Diagram"]}}\n``` — skip image_query ONLY for pure arithmetic/symbolic derivations or tiny syntax fixes.
 - Patiently clarify underlying concepts on follow-up questions."""
 
 
@@ -904,12 +984,7 @@ STEM_SUGGESTIONS = {
     ],
 }
 
-MODEL_OPTIONS = {
-    "gemini-3.5-flash": "Flash 3.5",
-    "gemini-3.5-flash-lite": "Flash 3.5 Lite",
-    "gemini-3.8-flash": "Flash 3.8",
-    "gemini-2.5-pro": "Pro 2.5",
-}
+# MODEL_OPTIONS & MODEL_CATALOG are imported cleanly from llm_helpers (single source of truth).
 
 
 def pick_random_suggestions(focus_key: str = "all") -> list[tuple[str, str]]:
@@ -1004,8 +1079,12 @@ if "storage_sync_version" not in st.session_state:
     st.session_state.storage_sync_version = 0
 if "active_user" not in st.session_state:
     st.session_state.active_user = None
+if "session_token" not in st.session_state:
+    st.session_state.session_token = None
 if "saved_accounts" not in st.session_state:
     st.session_state.saved_accounts = []
+if "chooser_email" not in st.session_state:
+    st.session_state.chooser_email = ""
 if "pending_switch_key" not in st.session_state:
     st.session_state.pending_switch_key = None
 if "pending_switch_nonce" not in st.session_state:
@@ -1018,8 +1097,10 @@ if "last_bridge_nonce" not in st.session_state:
     st.session_state.last_bridge_nonce = None
 if "messages" not in st.session_state:
     st.session_state.messages = []
-if "active_model" not in st.session_state:
-    st.session_state.active_model = "gemini-3.5-flash"
+if "selected_model" not in st.session_state:
+    st.session_state.selected_model = DEFAULT_MODEL_ID
+if "last_used_model" not in st.session_state:
+    st.session_state.last_used_model = st.session_state.selected_model
 if "tutor_level" not in st.session_state:
     st.session_state.tutor_level = "Undergraduate"
 if "tutor_style" not in st.session_state:
@@ -1032,10 +1113,44 @@ if "conversations" not in st.session_state:
     st.session_state.conversations = []
 if "current_conv_id" not in st.session_state:
     st.session_state.current_conv_id = None
+if "cleared_at" not in st.session_state:
+    st.session_state.cleared_at = 0.0
 if "pending_prompt" not in st.session_state:
     st.session_state.pending_prompt = None
-if "pending_image_bytes" not in st.session_state:
-    st.session_state.pending_image_bytes = None
+if "pending_images" not in st.session_state:
+    st.session_state.pending_images = []
+if "pending_file_context" not in st.session_state:
+    st.session_state.pending_file_context = ""
+if "pending_file_names" not in st.session_state:
+    st.session_state.pending_file_names = []
+if "active_practice" not in st.session_state:
+    st.session_state.active_practice = None
+if "active_quiz_deck" not in st.session_state:
+    st.session_state.active_quiz_deck = None
+if "sandbox_outputs" not in st.session_state:
+    st.session_state.sandbox_outputs = {}
+if "is_generating" not in st.session_state:
+    st.session_state.is_generating = False
+if "stop_requested" not in st.session_state:
+    st.session_state.stop_requested = False
+if "partial_response" not in st.session_state:
+    st.session_state.partial_response = ""
+if "pending_turn_id" not in st.session_state:
+    st.session_state.pending_turn_id = None
+if "finalized_turn_ids" not in st.session_state:
+    st.session_state.finalized_turn_ids = set()
+if "generation_request" not in st.session_state:
+    st.session_state.generation_request = None
+if "streaming_meta" not in st.session_state:
+    st.session_state.streaming_meta = {}
+if "hide_images" not in st.session_state:
+    st.session_state.hide_images = False
+if "enlarge_image_item" not in st.session_state:
+    st.session_state.enlarge_image_item = None
+if "last_enlarge_nonce" not in st.session_state:
+    st.session_state.last_enlarge_nonce = None
+if "scroll_bottom_nonce" not in st.session_state:
+    st.session_state.scroll_bottom_nonce = 0
 if "last_sb_nonce" not in st.session_state:
     st.session_state.last_sb_nonce = None
 
@@ -1052,13 +1167,16 @@ def _build_workspace_payload() -> dict:
         "tutorLevel": st.session_state.tutor_level,
         "tutorStyle": st.session_state.tutor_style,
         "subjectFocus": st.session_state.subject_focus,
-        "activeModel": st.session_state.active_model,
+        "selectedModel": st.session_state.selected_model,
+        "lastUsedModel": st.session_state.last_used_model,
+        "hideImages": bool(st.session_state.get("hide_images", False)),
         "updatedAt": time.time(),
+        "clearedAt": st.session_state.get("cleared_at", 0.0),
     }
 
 
 def _persist_memory(bump_sync: bool = True, *, mark_hydrated: bool = False) -> None:
-    """Persist conversations & preferences to SQLite and schedule browser localStorage sync."""
+    """Persist conversations & preferences to DB backend and schedule localStorage cache sync."""
     payload = _build_workspace_payload()
     chat_memory.save_workspace(_current_user_key(), payload)
     if mark_hydrated:
@@ -1067,9 +1185,16 @@ def _persist_memory(bump_sync: bool = True, *, mark_hydrated: bool = False) -> N
         st.session_state.storage_sync_version += 1
 
 
-def _apply_workspace_to_session(ws: dict) -> None:
-    convs = chat_memory.deserialize_conversations(ws.get("conversations") or [])
-    st.session_state.conversations = convs
+def _apply_workspace_to_session(ws: dict, *, preserve_active_thread: bool = True) -> None:
+    """Apply restored workspace while merging (never overwriting) any newly created local thread."""
+    restored_convs = chat_memory.deserialize_conversations(ws.get("conversations") or [])
+    local_convs = list(st.session_state.conversations or [])
+
+    if preserve_active_thread and local_convs:
+        merged_convs = chat_memory.merge_conversation_lists(local_convs, restored_convs)
+    else:
+        merged_convs = restored_convs
+    st.session_state.conversations = merged_convs
 
     lvl = ws.get("tutorLevel")
     if lvl in ("High School", "Undergraduate", "Research"):
@@ -1080,15 +1205,30 @@ def _apply_workspace_to_session(ws: dict) -> None:
     focus = ws.get("subjectFocus")
     if focus in ("all", *SUBJECT_GEMS.keys()):
         st.session_state.subject_focus = focus
-    mdl = ws.get("activeModel")
-    if mdl in MODEL_OPTIONS:
-        st.session_state.active_model = mdl
+    if "hideImages" in ws:
+        st.session_state.hide_images = bool(ws.get("hideImages", False))
+
+    st.session_state.selected_model = normalize_selected_model(
+        ws.get("selectedModel") or ws.get("activeModel")
+    )
+    last_used = ws.get("lastUsedModel")
+    st.session_state.last_used_model = (
+        last_used if last_used in MODEL_CATALOG else st.session_state.selected_model
+    )
+    st.session_state.cleared_at = max(
+        float(st.session_state.get("cleared_at") or 0.0),
+        float(ws.get("clearedAt") or 0.0),
+    )
+
+    if preserve_active_thread and (st.session_state.messages or st.session_state.pending_prompt):
+        st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
+        return
 
     cur_id = ws.get("currentConvId")
     loaded_msgs: list[dict] = []
     matched_id = None
     if cur_id:
-        for c in convs:
+        for c in merged_convs:
             if c["id"] == cur_id:
                 loaded_msgs = list(c["messages"])
                 matched_id = cur_id
@@ -1098,17 +1238,42 @@ def _apply_workspace_to_session(ws: dict) -> None:
     st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
 
 
-def _upsert_saved_account(user_obj: dict) -> None:
-    if not user_obj or not user_obj.get("user_key"):
+def _upsert_saved_account_hint(user_obj: dict) -> None:
+    hint = chat_memory.strip_sensitive_user(user_obj)
+    if not hint:
         return
-    chat_memory.upsert_account_record(user_obj)
-    ukey = user_obj["user_key"]
+    ukey = hint["user_key"]
     filtered = [a for a in st.session_state.saved_accounts if a.get("user_key") != ukey]
-    st.session_state.saved_accounts = [dict(user_obj), *filtered][:6]
+    st.session_state.saved_accounts = [hint, *filtered][:6]
 
 
-def _activate_signed_in_user(user_obj: dict, *, keep_guest_chats: bool = False) -> None:
-    """Switch active workspace into user_obj and pull any device-cached chats for it."""
+def _select_chooser_email(email: str) -> None:
+    st.session_state.chooser_email = email
+    st.session_state["stem_signin_email_input"] = email
+
+
+def _remove_saved_account(user_key: str) -> None:
+    st.session_state.saved_accounts = [
+        a for a in st.session_state.saved_accounts if a.get("user_key") != user_key
+    ]
+    if st.session_state.chooser_email and chat_memory.user_key_for_email(st.session_state.chooser_email) == user_key:
+        st.session_state.chooser_email = ""
+        st.session_state["stem_signin_email_input"] = ""
+    if st.session_state.memory_hydrated:
+        st.session_state.storage_sync_version += 1
+
+
+def _activate_signed_in_user(
+    user_obj: dict,
+    session_token: str,
+    *,
+    keep_guest_chats: bool = False,
+) -> None:
+    """Switch active workspace after verified authentication and sync local cache -> cloud."""
+    clean_usr = chat_memory.strip_sensitive_user(user_obj)
+    if not clean_usr or not session_token:
+        return
+
     if _current_user_key() == "guest":
         save_current_conversation(persist=False)
         chat_memory.save_workspace("guest", _build_workspace_payload())
@@ -1120,26 +1285,32 @@ def _activate_signed_in_user(user_obj: dict, *, keep_guest_chats: bool = False) 
             st.session_state.current_conv_id,
         )
 
-    _upsert_saved_account(user_obj)
-    st.session_state.active_user = dict(user_obj)
+    _upsert_saved_account_hint(clean_usr)
+    st.session_state.active_user = clean_usr
+    st.session_state.session_token = session_token
+    st.session_state.chooser_email = ""
     st.session_state.memory_hydrated = True
     st.session_state.pending_guest_import = guest_snapshot
-    st.session_state.pending_switch_key = user_obj["user_key"]
+    st.session_state.pending_switch_key = clean_usr["user_key"]
     st.session_state.pending_switch_nonce = str(uuid.uuid4())[:10]
     st.session_state.skip_workspace_write = True
     st.rerun()
 
 
-def _sign_out_to_guest() -> None:
+def _sign_out_to_guest(*, do_rerun: bool = True) -> None:
     save_current_conversation(persist=False)
     chat_memory.save_workspace(_current_user_key(), _build_workspace_payload())
+    chat_memory.revoke_session_token(st.session_state.get("session_token"))
     st.session_state.active_user = None
+    st.session_state.session_token = None
+    st.session_state.chooser_email = ""
     st.session_state.memory_hydrated = True
     st.session_state.pending_guest_import = None
     st.session_state.pending_switch_key = "guest"
     st.session_state.pending_switch_nonce = str(uuid.uuid4())[:10]
     st.session_state.skip_workspace_write = True
-    st.rerun()
+    if do_rerun:
+        st.rerun()
 
 
 def _handle_memory_event(evt: dict) -> None:
@@ -1147,30 +1318,31 @@ def _handle_memory_event(evt: dict) -> None:
     if etype == "hydrate" and not st.session_state.memory_hydrated:
         auth = evt.get("auth") or {}
         for acc in auth.get("savedAccounts") or []:
-            if isinstance(acc, dict) and acc.get("email"):
-                _upsert_saved_account(acc)
+            hint = chat_memory.strip_sensitive_user(acc)
+            if hint:
+                _upsert_saved_account_hint(hint)
 
-        active_usr = auth.get("activeUser")
-        if isinstance(active_usr, dict) and active_usr.get("user_key") and active_usr.get("email"):
-            _upsert_saved_account(active_usr)
-            st.session_state.active_user = active_usr
+        active_sess = auth.get("activeSession") or {}
+        sess_token = active_sess.get("sessionToken") if isinstance(active_sess, dict) else None
+        verified_usr = chat_memory.verify_session_token(sess_token)
+
+        if verified_usr:
+            st.session_state.active_user = verified_usr
+            st.session_state.session_token = sess_token
+            _upsert_saved_account_hint(verified_usr)
         else:
             st.session_state.active_user = None
+            st.session_state.session_token = None
 
         ukey = _current_user_key()
         server_ws = chat_memory.load_workspace(ukey)
         client_ws = evt.get("store")
+        if not verified_usr and active_sess.get("userKey") and active_sess.get("userKey") != "guest":
+            client_ws = None
+
         merged = chat_memory.merge_workspaces(server_ws, client_ws)
 
-        # Preserve any messages added before hydration finished (e.g. fast clicks)
-        if st.session_state.conversations:
-            local_convs = chat_memory.serialize_conversations(st.session_state.conversations)
-            merged["conversations"] = chat_memory.merge_conversation_lists(
-                local_convs,
-                merged.get("conversations") or [],
-            )
-
-        _apply_workspace_to_session(merged)
+        _apply_workspace_to_session(merged, preserve_active_thread=True)
         st.session_state.memory_hydrated = True
         st.session_state.skip_workspace_write = False
         _persist_memory(bump_sync=True)
@@ -1195,12 +1367,81 @@ def _handle_memory_event(evt: dict) -> None:
                 merged["currentConvId"] = guest_active_id
             st.session_state.pending_guest_import = None
 
-        _apply_workspace_to_session(merged)
+        _apply_workspace_to_session(merged, preserve_active_thread=False)
         st.session_state.pending_switch_key = None
         st.session_state.pending_switch_nonce = None
         st.session_state.skip_workspace_write = False
         _persist_memory(bump_sync=True)
         st.rerun()
+
+
+def _request_stop_generation() -> None:
+    """Callback invoked when the user clicks Stop during response streaming."""
+    st.session_state.stop_requested = True
+
+
+def _finalize_stopped_generation() -> None:
+    """Persist partial response cleanly if generation was stopped mid-stream."""
+    if not st.session_state.get("is_generating"):
+        st.session_state.stop_requested = False
+        return
+
+    turn_id = st.session_state.get("pending_turn_id")
+    finalized = st.session_state.setdefault("finalized_turn_ids", set())
+    if turn_id and turn_id in finalized:
+        # Edge case: Stop arrived right as stream already completed; do not duplicate.
+        st.session_state.is_generating = False
+        st.session_state.stop_requested = False
+        st.session_state.partial_response = ""
+        st.session_state.pending_turn_id = None
+        st.session_state.generation_request = None
+        st.session_state.streaming_meta = {}
+        return
+
+    raw_partial = str(st.session_state.get("partial_response") or "").strip()
+    meta = dict(st.session_state.get("streaming_meta") or {})
+    gen_req = dict(st.session_state.get("generation_request") or {})
+    cont_idx = meta.get("continue_from_idx")
+    if cont_idx is None:
+        cont_idx = gen_req.get("continue_from_idx")
+
+    used_model = meta.get("model_used") or normalize_selected_model(st.session_state.get("selected_model"))
+    chosen_model = meta.get("fallback_from") or normalize_selected_model(st.session_state.get("selected_model"))
+    is_fb = bool(meta.get("is_fallback", False))
+
+    if (
+        isinstance(cont_idx, int)
+        and 0 <= cont_idx < len(st.session_state.messages)
+        and st.session_state.messages[cont_idx].get("role") == "assistant"
+    ):
+        prev = str(st.session_state.messages[cont_idx].get("content") or "").rstrip()
+        combined = f"{prev}\n{raw_partial}".strip() if raw_partial else prev
+        st.session_state.messages[cont_idx]["content"] = combined
+        st.session_state.messages[cont_idx]["stopped"] = True
+        st.session_state.messages[cont_idx]["model_used"] = used_model
+    else:
+        final_text = raw_partial if raw_partial else "*(Generation stopped before any text arrived.)*"
+        st.session_state.messages.append(
+            {
+                "role": "assistant",
+                "content": final_text,
+                "stopped": True,
+                "model_used": used_model,
+                "fallback_from": chosen_model,
+                "is_fallback": is_fb,
+            }
+        )
+
+    if turn_id:
+        finalized.add(turn_id)
+
+    save_current_conversation()
+    st.session_state.is_generating = False
+    st.session_state.stop_requested = False
+    st.session_state.partial_response = ""
+    st.session_state.pending_turn_id = None
+    st.session_state.generation_request = None
+    st.session_state.streaming_meta = {}
 
 
 def save_current_conversation(*, persist: bool = True):
@@ -1216,13 +1457,18 @@ def save_current_conversation(*, persist: bool = True):
             title = txt[:36] + ("…" if len(txt) > 36 else "")
             break
 
+    subject_tag = chat_memory.infer_subject_tag(
+        title, st.session_state.messages, fallback=st.session_state.subject_focus
+    )
     conv_id = st.session_state.current_conv_id
     updated_existing = False
     if conv_id:
         for c in st.session_state.conversations:
             if c["id"] == conv_id:
                 c["messages"] = list(st.session_state.messages)
-                c["title"] = title
+                if not c.get("custom_title"):
+                    c["title"] = title
+                c["subject"] = c.get("subject") or subject_tag
                 c["updated"] = time.time()
                 updated_existing = True
                 break
@@ -1234,6 +1480,8 @@ def save_current_conversation(*, persist: bool = True):
             {
                 "id": new_id,
                 "title": title,
+                "custom_title": False,
+                "subject": subject_tag,
                 "messages": list(st.session_state.messages),
                 "pinned": False,
                 "updated": time.time(),
@@ -1254,11 +1502,25 @@ def toggle_pin_conversation(conv_id: str):
             return
 
 
+def rename_conversation(conv_id: str, new_title: str) -> None:
+    clean_title = " ".join(str(new_title or "").split())[:80]
+    if not clean_title:
+        return
+    for c in st.session_state.conversations:
+        if c["id"] == conv_id:
+            c["title"] = clean_title
+            c["custom_title"] = True
+            c["updated"] = time.time()
+            _persist_memory(bump_sync=True, mark_hydrated=True)
+            return
+
+
 def load_conversation(conv_id: str):
     for c in st.session_state.conversations:
         if c["id"] == conv_id:
             st.session_state.messages = list(c["messages"])
             st.session_state.current_conv_id = conv_id
+            st.session_state.active_practice = None
             _persist_memory(bump_sync=True, mark_hydrated=True)
             return
 
@@ -1270,133 +1532,254 @@ def delete_conversation(conv_id: str):
     if st.session_state.current_conv_id == conv_id:
         st.session_state.messages = []
         st.session_state.current_conv_id = None
+        st.session_state.active_practice = None
         st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
     _persist_memory(bump_sync=True, mark_hydrated=True)
 
 
+def clear_all_conversations() -> None:
+    st.session_state.conversations = []
+    st.session_state.messages = []
+    st.session_state.current_conv_id = None
+    st.session_state.active_practice = None
+    st.session_state.active_quiz_deck = None
+    st.session_state.cleared_at = time.time()
+    st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
+    _persist_memory(bump_sync=True, mark_hydrated=True)
+
+
 def export_markdown_notes() -> str:
-    lines = [
-        "# STEM Tutor AI — Study Notes\n",
-        f"- **Date**: {time.strftime('%Y-%m-%d %H:%M')}",
-        f"- **Level**: {st.session_state.tutor_level}",
-        f"- **Style**: {st.session_state.tutor_style}\n",
-        "---\n",
-    ]
-    for msg in st.session_state.messages:
-        who = "Student" if msg["role"] == "user" else "STEM Tutor"
-        lines.append(f"## {who}\n\n{msg['content']}\n\n---\n")
-    return "\n".join(lines)
+    cur_title = "STEM Tutor Study Notes"
+    for c in st.session_state.conversations:
+        if c["id"] == st.session_state.current_conv_id:
+            cur_title = c.get("title") or cur_title
+            break
+    return build_markdown_export(
+        st.session_state.messages,
+        title=cur_title,
+        level=st.session_state.tutor_level,
+        style=st.session_state.tutor_style,
+    )
+
+
+@st.dialog("Manage Old Conversations", width="medium")
+def open_manage_chats_dialog():
+    max_cap = chat_memory.get_max_conversations()
+    convs = st.session_state.conversations
+    st.write(
+        f"You currently have **{len(convs)}** saved conversations (soft limit: **{max_cap}**). "
+        "Nothing is deleted automatically — choose any conversations below if you want to clean up space."
+    )
+    selected_ids: list[str] = []
+    for c in convs:
+        pin_mark = "📌 " if c.get("pinned") else ""
+        lbl = f"{pin_mark}{c.get('title', 'STEM chat')} ({len(c.get('messages') or [])} msgs)"
+        if st.checkbox(lbl, key=f"manage_chk_{c['id']}"):
+            selected_ids.append(c["id"])
+
+    if st.button(
+        f"Delete selected ({len(selected_ids)})",
+        type="primary",
+        disabled=not selected_ids,
+        width="stretch",
+    ):
+        del_set = set(selected_ids)
+        st.session_state.conversations = [c for c in convs if c["id"] not in del_set]
+        if st.session_state.current_conv_id in del_set:
+            st.session_state.current_conv_id = None
+            st.session_state.messages = []
+        _persist_memory(bump_sync=True, mark_hydrated=True)
+        st.rerun()
 
 
 @st.dialog("Sign in to STEM Tutor", width="small")
 def open_auth_dialog():
-    icon_tag = (
-        f'<img class="gem-auth-hero-ico" src="{_HERO_ICON_DATA_URI}" alt="STEM Tutor" />'
-        if _HERO_ICON_DATA_URI
-        else ""
+    render_auth_dialog_body(
+        hero_icon_uri=_HERO_ICON_DATA_URI,
+        saved_accounts=list(st.session_state.saved_accounts or []),
+        chooser_email=st.session_state.chooser_email or "",
+        has_guest_chats=bool(st.session_state.conversations or st.session_state.messages),
+        on_select_account=_select_chooser_email,
+        on_remove_account=_remove_saved_account,
+        on_signed_in=_activate_signed_in_user,
     )
-    st.html(f"""
-    <div class="gem-auth-hero">
-      {icon_tag}
-      <p class="gem-auth-title">Sign in to sync your chats</p>
-      <p class="gem-auth-sub">Save your STEM conversations, pins, and study settings across PWA restarts.</p>
-    </div>
-    """)
-
-    keep_guest = False
-    if st.session_state.conversations or st.session_state.messages:
-        keep_guest = st.checkbox(
-            "Save current guest conversation into my signed-in account",
-            value=True,
-            key="auth_keep_guest_chats",
-        )
-
-    saved_list = st.session_state.saved_accounts
-    if saved_list:
-        st.caption("Choose an account on this device")
-        for idx, acc in enumerate(saved_list):
-            label = f"{acc.get('initial', 'S')}  ·  {acc.get('name', 'Explorer')} ({acc.get('email', '')})"
-            if st.button(label, key=f"acc_choose_{idx}", width="stretch"):
-                _activate_signed_in_user(acc, keep_guest_chats=keep_guest)
-
-    tab_in, tab_new = st.tabs(["Sign in", "Create account"])
-    with tab_in:
-        with st.form("stem_signin_form", clear_on_submit=False):
-            email_in = st.text_input("Email", placeholder="student@gmail.com")
-            pw_in = st.text_input("Password", type="password", placeholder="Enter password")
-            submit_in = st.form_submit_button("Sign in", width="stretch", type="primary")
-        if submit_in:
-            ok, msg, usr = chat_memory.authenticate_user(
-                email_in, pw_in, st.session_state.saved_accounts
-            )
-            if ok and usr:
-                _activate_signed_in_user(usr, keep_guest_chats=keep_guest)
-            else:
-                st.error(msg)
-
-    with tab_new:
-        with st.form("stem_register_form", clear_on_submit=False):
-            name_new = st.text_input("Full name", placeholder="Deena")
-            email_new = st.text_input("Email", placeholder="student@gmail.com")
-            pw_new = st.text_input("Create password", type="password", placeholder="Minimum 4 characters")
-            submit_new = st.form_submit_button("Create account & sign in", width="stretch", type="primary")
-        if submit_new:
-            ok, msg, usr = chat_memory.register_user(name_new, email_new, pw_new)
-            if ok and usr:
-                _activate_signed_in_user(usr, keep_guest_chats=keep_guest)
-            else:
-                st.error(msg)
 
 
 @st.dialog("Account & Workspace", width="small")
 def open_account_dialog():
     usr = st.session_state.get("active_user")
     if not usr:
-        st.info("Sign in to save your chat history across sessions.")
+        st.info("Sign in to sync your chat history across sessions.")
         if st.button("Open Sign in", width="stretch", type="primary"):
             st.session_state.open_auth_requested = True
             st.rerun()
         return
 
-    email_esc = html.escape(usr.get("email", ""))
-    first_esc = html.escape(usr.get("first_name", "Explorer"))
-    initial_esc = html.escape(usr.get("initial", "S"))
-    color = usr.get("avatar_color", "#4285F4")
-    saved_cnt = len(st.session_state.conversations)
+    def _on_profile_updated(upd_user: dict):
+        st.session_state.active_user = upd_user
+        _upsert_saved_account_hint(upd_user)
+        if st.session_state.memory_hydrated:
+            st.session_state.storage_sync_version += 1
+        st.session_state.open_account_requested = True
+        st.success("Profile updated!")
+        st.rerun()
 
-    st.html(f"""
-    <div class="gem-acc-card">
-      <div class="gem-acc-email">{email_esc}</div>
-      <div class="gem-acc-circle" style="background:{color};">{initial_esc}</div>
-      <div class="gem-acc-greet">Hi, {first_esc}!</div>
-      <span class="gem-acc-sync-badge">{saved_cnt} saved chats &middot; Memory active</span>
-    </div>
-    """)
+    def _on_password_changed(msg_pw: str):
+        st.success(msg_pw)
 
-    other_accounts = [
-        a for a in st.session_state.saved_accounts if a.get("user_key") != usr.get("user_key")
-    ]
-    if other_accounts:
-        st.caption("Switch account")
-        for idx, acc in enumerate(other_accounts):
-            label = f"{acc.get('initial', 'S')}  ·  {acc.get('name', '')} ({acc.get('email', '')})"
-            if st.button(label, key=f"acc_switch_{idx}", width="stretch"):
-                _activate_signed_in_user(acc, keep_guest_chats=False)
+    def _on_switch_prompt(email: str):
+        st.session_state.chooser_email = email
+        st.session_state.open_auth_requested = True
 
-    col_add, col_out = st.columns(2, gap="small")
-    with col_add:
-        if st.button("Add account", icon=":material/person_add:", width="stretch"):
-            st.session_state.open_auth_requested = True
+    def _on_add_account():
+        st.session_state.chooser_email = ""
+        st.session_state.open_auth_requested = True
+
+    def _on_sign_out_cb():
+        _sign_out_to_guest(do_rerun=False)
+
+    render_account_dialog_body(
+        usr=usr,
+        saved_accounts=list(st.session_state.saved_accounts or []),
+        saved_chats_count=len(st.session_state.conversations),
+        on_profile_updated=_on_profile_updated,
+        on_password_changed=_on_password_changed,
+        on_switch_account_prompt=_on_switch_prompt,
+        on_add_account=_on_add_account,
+        on_sign_out=_on_sign_out_cb,
+    )
+
+
+@st.dialog("Clear All Chat History", width="small")
+def open_clear_history_dialog():
+    cnt = len(st.session_state.conversations)
+    st.warning(
+        f"This will permanently delete all **{cnt}** saved conversations from this workspace. This action cannot be undone."
+    )
+    c1, c2 = st.columns(2, gap="small")
+    with c1:
+        if st.button("Cancel", width="stretch"):
             st.rerun()
-    with col_out:
-        if st.button("Sign out", icon=":material/logout:", width="stretch"):
-            _sign_out_to_guest()
+    with c2:
+        if st.button("Clear all", type="primary", width="stretch"):
+            clear_all_conversations()
+            st.rerun()
 
 
-# Mount persistent localStorage memory bridge (zero-footprint CCv2 component)
+@st.dialog("Study Quiz & Flashcards", width="large")
+def open_quiz_dialog():
+    deck = st.session_state.get("active_quiz_deck")
+    if not deck:
+        st.info("Select 'Quiz & Flashcards' below any STEM Tutor answer to generate a study deck.")
+        return
+
+    def _on_record_quiz(**kwargs):
+        record_quiz_result(_current_user_key(), **kwargs)
+
+    render_quiz_flashcard_dialog(
+        deck,
+        normalize_fn=normalize_stem_markdown,
+        on_record_quiz=_on_record_quiz,
+    )
+
+
+@st.dialog("Learning Progress & Weak Topics", width="medium")
+def open_progress_dialog():
+    def _on_review_mistake(mistake: dict):
+        subj = mistake.get("subject", "general")
+        topic = mistake.get("topic", "STEM Concept")
+        q_txt = mistake.get("question", "")
+        with st.spinner(f"Preparing practice for {topic}…"):
+            prac = generate_practice_problem(
+                client,
+                [{"role": "user", "content": q_txt}],
+                selected_model=normalize_selected_model(st.session_state.selected_model),
+                level=st.session_state.get("tutor_level", "Undergraduate"),
+                subject_focus=subj,
+                focus_topic=topic,
+            )
+        if prac:
+            st.session_state.active_practice = prac
+        else:
+            st.session_state.pending_prompt = f"Help me review and master '{topic}': {q_txt}"
+        st.rerun()
+
+    render_progress_dialog(_current_user_key(), on_review_mistake=_on_review_mistake)
+
+
+@st.dialog("Export Study Notes", width="medium")
+def open_export_dialog():
+    msgs = list(st.session_state.messages or [])
+    if not msgs:
+        st.info("Start a conversation first to export study notes.")
+        return
+
+    cur_title = "STEM Tutor Study Notes"
+    for c in st.session_state.conversations:
+        if c["id"] == st.session_state.current_conv_id:
+            cur_title = c.get("title") or cur_title
+            break
+
+    level = st.session_state.get("tutor_level", "Undergraduate")
+    style = st.session_state.get("tutor_style", "Step-by-step")
+    stamp = time.strftime("%Y%m%d_%H%M")
+
+    st.caption("Download formatted study notes with formulas and attached images.")
+    md_str = build_markdown_export(msgs, title=cur_title, level=level, style=style)
+    html_str = build_html_export(msgs, title=cur_title, level=level, style=style)
+    pdf_bytes = build_pdf_export(msgs, title=cur_title, level=level, style=style)
+
+    c1, c2, c3 = st.columns(3, gap="small")
+    with c1:
+        st.download_button(
+            "Download PDF",
+            data=pdf_bytes,
+            file_name=f"STEM_Notes_{stamp}.pdf",
+            mime="application/pdf",
+            type="primary",
+            width="stretch",
+        )
+    with c2:
+        st.download_button(
+            "KaTeX HTML",
+            data=html_str.encode("utf-8"),
+            file_name=f"STEM_Notes_{stamp}.html",
+            mime="text/html",
+            width="stretch",
+        )
+    with c3:
+        st.download_button(
+            "Markdown .md",
+            data=md_str.encode("utf-8"),
+            file_name=f"STEM_Notes_{stamp}.md",
+            mime="text/markdown",
+            width="stretch",
+        )
+    st.caption("Tip: Open the KaTeX HTML file in any browser for interactive print-to-PDF math rendering.")
+
+
+_oauth_result = handle_google_oauth_callback()
+if _oauth_result:
+    _oauth_usr, _oauth_tok = _oauth_result
+    _activate_signed_in_user(
+        _oauth_usr,
+        _oauth_tok,
+        keep_guest_chats=bool(st.session_state.conversations or st.session_state.messages),
+    )
+
+
+# Mount persistent localStorage cache bridge (zero-footprint CCv2 component)
 _auth_bridge_payload = {
-    "activeUser": st.session_state.active_user,
-    "savedAccounts": st.session_state.saved_accounts,
+    "activeSession": (
+        {"userKey": st.session_state.active_user["user_key"], "sessionToken": st.session_state.session_token}
+        if st.session_state.active_user and st.session_state.session_token
+        else None
+    ),
+    "savedAccounts": [
+        chat_memory.strip_sensitive_user(a)
+        for a in st.session_state.saved_accounts
+        if chat_memory.strip_sensitive_user(a)
+    ],
 }
 _bridge_res = render_memory_bridge(
     {
@@ -1411,6 +1794,49 @@ _bridge_res = render_memory_bridge(
         "skipWorkspaceWrite": st.session_state.skip_workspace_write,
     }
 )
+@st.dialog("Image Preview", width="large")
+def open_image_preview_dialog(item: dict):
+    cap = str(item.get("caption") or item.get("title") or "STEM Visual Reference")
+    st.subheader(cap, divider="gray")
+    src = str(item.get("url") or item.get("thumb_url") or "")
+    thumb_b64 = item.get("thumb_b64")
+    raw_bytes = None
+    if thumb_b64:
+        try:
+            raw_bytes = base64.b64decode(thumb_b64)
+        except Exception:
+            raw_bytes = None
+
+    if raw_bytes and (not src or "wikimedia.org" in src):
+        st.image(raw_bytes, width="stretch")
+    elif src:
+        try:
+            st.image(src, width="stretch")
+        except Exception:
+            if raw_bytes:
+                st.image(raw_bytes, width="stretch")
+    elif raw_bytes:
+        st.image(raw_bytes, width="stretch")
+
+    src_name = str(item.get("source_name") or "Source")
+    src_url = str(item.get("source_url") or src or "#")
+    lic = str(item.get("license") or "")
+    author = str(item.get("author") or "")
+    meta_parts = [f"Source: [{src_name}]({src_url})"]
+    if lic:
+        meta_parts.append(lic)
+    if author:
+        meta_parts.append(author)
+    st.caption(" · ".join(meta_parts))
+    if raw_bytes:
+        st.download_button(
+            "Download image",
+            data=raw_bytes,
+            file_name="visual_diagram.jpg",
+            mime="image/jpeg",
+        )
+
+
 if _bridge_res and getattr(_bridge_res, "event", None):
     _evt = _bridge_res.event
     _evt_nonce = _evt.get("nonce")
@@ -1418,8 +1844,17 @@ if _bridge_res and getattr(_bridge_res, "event", None):
         st.session_state.last_bridge_nonce = _evt_nonce
         _handle_memory_event(_evt)
 
+if st.session_state.get("is_generating") and st.session_state.get("stop_requested"):
+    _finalize_stopped_generation()
+
 if st.session_state.pop("open_auth_requested", False):
     open_auth_dialog()
+elif st.session_state.pop("open_account_requested", False):
+    open_account_dialog()
+elif st.session_state.pop("open_quiz_requested", False):
+    open_quiz_dialog()
+elif st.session_state.pop("open_progress_requested", False):
+    open_progress_dialog()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1433,6 +1868,7 @@ def handle_sidebar_action(act: dict) -> None:
         save_current_conversation(persist=False)
         st.session_state.messages = []
         st.session_state.current_conv_id = None
+        st.session_state.active_practice = None
         st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
         _persist_memory(bump_sync=True, mark_hydrated=True)
         st.rerun()
@@ -1451,6 +1887,18 @@ def handle_sidebar_action(act: dict) -> None:
     elif atype == "pin_conv" and isinstance(payload, str):
         toggle_pin_conversation(payload)
         st.rerun()
+    elif atype == "rename_conv" and isinstance(payload, dict):
+        cid = payload.get("id")
+        ntitle = payload.get("title")
+        if isinstance(cid, str) and isinstance(ntitle, str):
+            rename_conversation(cid, ntitle)
+            st.rerun()
+    elif atype == "clear_all_request":
+        open_clear_history_dialog()
+    elif atype == "open_progress":
+        open_progress_dialog()
+    elif atype == "open_export":
+        open_export_dialog()
     elif atype == "set_level" and payload in ("High School", "Undergraduate", "Research"):
         st.session_state.tutor_level = payload
         _persist_memory(bump_sync=True, mark_hydrated=True)
@@ -1459,8 +1907,12 @@ def handle_sidebar_action(act: dict) -> None:
         st.session_state.tutor_style = payload
         _persist_memory(bump_sync=True, mark_hydrated=True)
         st.rerun()
-    elif atype == "set_model" and payload in MODEL_OPTIONS:
-        st.session_state.active_model = payload
+    elif atype == "set_model" and is_selectable_model(payload):
+        st.session_state.selected_model = payload
+        _persist_memory(bump_sync=True, mark_hydrated=True)
+        st.rerun()
+    elif atype == "set_hide_images" and isinstance(payload, bool):
+        st.session_state.hide_images = payload
         _persist_memory(bump_sync=True, mark_hydrated=True)
         st.rerun()
     elif atype == "open_formulas":
@@ -1493,12 +1945,18 @@ _sb_account = (
     }
 )
 
+selected_model_id = normalize_selected_model(st.session_state.selected_model)
+st.session_state.selected_model = selected_model_id
+
 sidebar_payload = {
     "subjectFocus": st.session_state.subject_focus,
     "currentConvId": st.session_state.current_conv_id,
     "tutorLevel": st.session_state.tutor_level,
     "tutorStyle": st.session_state.tutor_style,
-    "activeModel": st.session_state.active_model,
+    "selectedModel": selected_model_id,
+    "selectedModelLabel": MODEL_CATALOG[selected_model_id]["workspace"],
+    "activeModel": selected_model_id,
+    "hideImages": bool(st.session_state.get("hide_images", False)),
     "hasMessages": bool(st.session_state.messages),
     "exportMarkdown": export_markdown_notes() if st.session_state.messages else "",
     "exportFilename": f"STEM_Notes_{time.strftime('%Y%m%d_%H%M')}.md",
@@ -1506,8 +1964,13 @@ sidebar_payload = {
     "account": _sb_account,
     "gems": [{"key": k, "label": lbl} for k, (lbl, _) in SUBJECT_GEMS.items()],
     "conversations": [
-        {"id": c["id"], "title": c["title"], "pinned": bool(c.get("pinned", False))}
-        for c in st.session_state.conversations[:30]
+        {
+            "id": c["id"],
+            "title": c["title"],
+            "pinned": bool(c.get("pinned", False)),
+            "subject": c.get("subject", "general"),
+        }
+        for c in st.session_state.conversations
     ],
     "levels": [
         {"value": "High School", "short": "High Sch."},
@@ -1519,12 +1982,7 @@ sidebar_payload = {
         {"value": "Socratic Hints", "short": "Socratic"},
         {"value": "Concise", "short": "Concise"},
     ],
-    "models": [
-        {"id": "gemini-3.5-flash", "label": "Flash 3.5", "short": "3.5 Flash", "workspace": "Gemini 3.5 Flash"},
-        {"id": "gemini-3.5-flash-lite", "label": "Flash 3.5 Lite", "short": "3.5 Lite", "workspace": "Gemini 3.5 Lite"},
-        {"id": "gemini-3.8-flash", "label": "Flash 3.8", "short": "3.8 Flash", "workspace": "Gemini 3.8 Flash"},
-        {"id": "gemini-2.5-pro", "label": "Pro 2.5", "short": "2.5 Pro", "workspace": "Gemini 2.5 Pro"},
-    ],
+    "models": get_selectable_models(),
 }
 
 with st.sidebar:
@@ -1539,15 +1997,15 @@ if sb_res and getattr(sb_res, "action", None):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# TOP STATUS HEADER + INSTALL APP PILL + GEMINI SIGN IN / PROFILE AVATAR
+# TOP STATUS HEADER + INSTALL APP PILL + SIGN IN / PROFILE AVATAR
 # ══════════════════════════════════════════════════════════════════════════════
-active_model_label = MODEL_OPTIONS.get(st.session_state.active_model, st.session_state.active_model)
+selected_model_label = get_model_friendly_name(selected_model_id)
 with st.container(horizontal=True, vertical_alignment="center", gap="small"):
     st.html(f"""
     <div class="gem-topbar">
       <div class="gem-topbar-left">
         <span class="gem-topbar-title">STEM Tutor</span>
-        <span class="gem-model-pill"><span class="gem-live-dot"></span>{active_model_label}</span>
+        <span class="gem-model-pill"><span class="gem-live-dot"></span>{selected_model_label}</span>
       </div>
       <span class="gem-topbar-meta">{st.session_state.tutor_level} &middot; {st.session_state.tutor_style}</span>
     </div>
@@ -1561,11 +2019,19 @@ with st.container(horizontal=True, vertical_alignment="center", gap="small"):
         if st.button("Sign in", key="gem_signin_btn", help="Sign in to sync your STEM chat memory"):
             open_auth_dialog()
 
+if len(st.session_state.conversations) >= chat_memory.get_max_conversations():
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.warning(
+            f"You have reached {len(st.session_state.conversations)} saved chats. Clean up old chats to keep storage tidy."
+        )
+        if st.button("Manage chats", key="open_manage_chats_btn"):
+            open_manage_chats_dialog()
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # LANDING VIEW (Zero-scroll centered canvas) OR ACTIVE CHAT
 # ══════════════════════════════════════════════════════════════════════════════
-if not st.session_state.messages and not st.session_state.pending_prompt:
+if not st.session_state.messages and not st.session_state.pending_prompt and not st.session_state.is_generating:
     hello_name = html.escape(_active_usr.get("first_name", "Explorer")) if _active_usr else "Explorer"
     hero_icon_html = (
         f'<img class="gem-hero-icon-img" src="{_HERO_ICON_DATA_URI}" alt="STEM Tutor icon" />'
@@ -1590,26 +2056,37 @@ if not st.session_state.messages and not st.session_state.pending_prompt:
     </div>
     """)
 
-    # 2x2 interactive starter cards (immediately trigger chat on click)
+    if not st.session_state.memory_hydrated:
+        st.caption("Restoring saved workspace…")
+
+    # 2x2 interactive starter cards (guarded until initial hydration completes)
     suggestions = st.session_state.suggestions
+    cards_disabled = not st.session_state.memory_hydrated
     row1 = st.columns(2, gap="small")
     for idx in range(2):
         label, full_prompt = suggestions[idx]
         with row1[idx]:
-            if st.button(label, key=f"sug_card_{idx}", width="stretch"):
+            if st.button(label, key=f"sug_card_{idx}", width="stretch", disabled=cards_disabled):
                 st.session_state.pending_prompt = full_prompt
+                st.session_state.scroll_bottom_nonce += 1
                 st.rerun()
 
     row2 = st.columns(2, gap="small")
     for idx in range(2, 4):
         label, full_prompt = suggestions[idx]
         with row2[idx - 2]:
-            if st.button(label, key=f"sug_card_{idx}", width="stretch"):
+            if st.button(label, key=f"sug_card_{idx}", width="stretch", disabled=cards_disabled):
                 st.session_state.pending_prompt = full_prompt
+                st.session_state.scroll_bottom_nonce += 1
                 st.rerun()
 
     with st.container(horizontal=True, horizontal_alignment="left"):
-        if st.button("Shuffle ideas", icon=":material/refresh:", key="shuffle_suggestions"):
+        if st.button(
+            "Shuffle ideas",
+            icon=":material/refresh:",
+            key="shuffle_suggestions",
+            disabled=cards_disabled,
+        ):
             st.session_state.suggestions = pick_random_suggestions(st.session_state.subject_focus)
             st.rerun()
 
@@ -1617,101 +2094,337 @@ if not st.session_state.messages and not st.session_state.pending_prompt:
 
 else:
     # ── Render Chat Transcript ──
+    last_msg_idx = len(st.session_state.messages) - 1
     for i, msg in enumerate(st.session_state.messages):
         avatar_svg = USER_AVATAR_SVG if msg["role"] == "user" else _ASSISTANT_AVATAR
+        cleaned_md = msg["content"]
+        copy_md = strip_image_query_blocks(close_open_markdown_fences(msg["content"]))
+        plot_specs: list[dict] = []
+        py_blocks: list[str] = []
+
         with st.chat_message(msg["role"], avatar=avatar_svg):
-            if msg.get("image_bytes"):
-                st.image(msg["image_bytes"], width=260, alt="Attached STEM problem image")
-            content = msg["content"]
+            for img_item in extract_message_images(msg):
+                st.image(img_item["bytes"], width=260, alt=img_item.get("name") or "Attached STEM problem image")
+            if msg.get("file_names"):
+                st.caption(f"Attached files: {', '.join(msg['file_names'])}")
             if msg["role"] == "assistant":
-                content = normalize_stem_markdown(content)
+                no_iq_md, _ = extract_image_queries(msg["content"])
+                cleaned_md, plot_specs = extract_plot_specs(no_iq_md)
+                if msg.get("stopped"):
+                    cleaned_md = close_open_markdown_fences(cleaned_md)
+                py_blocks = extract_python_blocks(cleaned_md)
+                content = normalize_stem_markdown(cleaned_md)
+            else:
+                content = msg["content"]
             st.markdown(content)
 
-        # Action shortcuts on the most recent assistant message (only when not mid-prompt)
-        if (
-            msg["role"] == "assistant"
-            and i == len(st.session_state.messages) - 1
-            and not st.session_state.pending_prompt
-        ):
+            if msg["role"] == "assistant" and msg.get("stopped"):
+                st.html('<span class="gem-stopped-badge">Stopped</span>')
+
+            if msg["role"] == "assistant" and plot_specs:
+                for p_idx, spec in enumerate(plot_specs):
+                    fig = build_plotly_figure(spec)
+                    if fig is not None:
+                        st.plotly_chart(fig, width="stretch", key=f"plotly_{i}_{p_idx}")
+
+            if (
+                msg["role"] == "assistant"
+                and msg.get("relevant_images")
+                and not st.session_state.get("hide_images", False)
+            ):
+                img_evt = render_relevant_images_grid(msg["relevant_images"], key=f"rel_imgs_{i}")
+                if img_evt and getattr(img_evt, "enlarge", None):
+                    en_payload = img_evt.enlarge
+                    en_nonce = en_payload.get("nonce") if isinstance(en_payload, dict) else None
+                    en_item = en_payload.get("item") if isinstance(en_payload, dict) else None
+                    if en_nonce and en_nonce != st.session_state.last_enlarge_nonce and isinstance(en_item, dict):
+                        st.session_state.last_enlarge_nonce = en_nonce
+                        open_image_preview_dialog(en_item)
+
+            if msg["role"] == "assistant" and py_blocks:
+                for b_idx, py_code in enumerate(py_blocks):
+                    safe_py, safe_reason = is_safe_python_snippet(py_code)
+                    out_key = f"{i}_{b_idx}"
+                    if safe_py:
+                        if st.button(
+                            "Run Python safely" if len(py_blocks) == 1 else f"Run Python #{b_idx + 1}",
+                            icon=":material/play_arrow:",
+                            key=f"run_py_{i}_{b_idx}",
+                        ):
+                            ok_run, out_text = run_python_sandboxed(py_code)
+                            st.session_state.sandbox_outputs[out_key] = (ok_run, out_text)
+                    else:
+                        st.caption(f"Safe sandbox skipped code execution: {safe_reason}")
+                    if out_key in st.session_state.sandbox_outputs:
+                        ok_run, out_text = st.session_state.sandbox_outputs[out_key]
+                        if ok_run:
+                            st.code(out_text, language="text")
+                        else:
+                            st.warning(out_text)
+
+            if msg["role"] == "assistant" and msg.get("is_fallback"):
+                fb_label = get_model_friendly_name(msg.get("model_used"))
+                st.caption(f"Answered with {fb_label} (fallback)")
+
+        if msg["role"] == "user" and msg.get("failed"):
+            st.warning(msg.get("error_msg") or "Could not complete this reply.")
+            if st.button("Retry", icon=":material/refresh:", key=f"retry_msg_{i}", disabled=st.session_state.is_generating):
+                retried = st.session_state.messages.pop(i)
+                st.session_state.pending_prompt = retried["content"]
+                st.session_state.pending_images = extract_message_images(retried)
+                st.session_state.pending_file_context = retried.get("file_context") or ""
+                st.session_state.pending_file_names = list(retried.get("file_names") or [])
+                st.session_state.scroll_bottom_nonce += 1
+                save_current_conversation()
+                st.rerun()
+
+        if msg["role"] == "assistant":
+            is_latest_ready = (
+                i == last_msg_idx
+                and not st.session_state.pending_prompt
+                and not st.session_state.is_generating
+            )
             with st.container(horizontal=True):
-                if st.button("Explain simpler", icon=":material/school:", key=f"act_simple_{i}"):
-                    st.session_state.pending_prompt = "Can you explain the intuition behind that more simply with an everyday analogy?"
-                    st.rerun()
-                if st.button("Practice question", icon=":material/quiz:", key=f"act_quiz_{i}"):
-                    st.session_state.pending_prompt = "Give me one similar practice problem to test my understanding (don't show the answer yet)."
-                    st.rerun()
-                if st.button("Regenerate", icon=":material/refresh:", key=f"act_regen_{i}"):
-                    # Pop last assistant reply and re-ask the preceding user prompt
-                    st.session_state.messages.pop()
-                    if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
-                        last_user = st.session_state.messages.pop()
-                        st.session_state.pending_prompt = last_user["content"]
-                        st.session_state.pending_image_bytes = last_user.get("image_bytes")
+                render_copy_solution_button(copy_md, key=f"copy_sol_{i}")
+                if is_latest_ready and msg.get("stopped"):
+                    if st.button("Continue generating", icon=":material/play_arrow:", key=f"act_continue_{i}"):
+                        t_id = str(uuid.uuid4())[:10]
+                        st.session_state.is_generating = True
+                        st.session_state.stop_requested = False
+                        st.session_state.partial_response = ""
+                        st.session_state.pending_turn_id = t_id
+                        st.session_state.scroll_bottom_nonce += 1
+                        st.session_state.generation_request = {
+                            "prompt_text": "",
+                            "continue_from_idx": i,
+                            "turn_id": t_id,
+                        }
+                        st.session_state.streaming_meta = {"continue_from_idx": i}
                         st.rerun()
+                    if st.button("Regenerate", icon=":material/refresh:", key=f"act_regen_{i}"):
+                        st.session_state.messages.pop()
+                        if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
+                            last_user = st.session_state.messages.pop()
+                            st.session_state.pending_prompt = last_user["content"]
+                            st.session_state.pending_images = extract_message_images(last_user)
+                            st.session_state.pending_file_context = last_user.get("file_context") or ""
+                            st.session_state.pending_file_names = list(last_user.get("file_names") or [])
+                            st.session_state.scroll_bottom_nonce += 1
+                            st.rerun()
+                elif is_latest_ready:
+                    if st.button("Explain simpler", icon=":material/school:", key=f"act_simple_{i}"):
+                        st.session_state.pending_prompt = "Can you explain the intuition behind that more simply with an everyday analogy?"
+                        st.session_state.scroll_bottom_nonce += 1
+                        st.rerun()
+                    if st.button("Practice mode", icon=":material/edit_note:", key=f"act_prac_{i}"):
+                        with st.spinner("Creating interactive practice problem…"):
+                            prac = generate_practice_problem(
+                                client,
+                                st.session_state.messages,
+                                selected_model=selected_model_id,
+                                level=st.session_state.tutor_level,
+                                subject_focus=st.session_state.subject_focus,
+                            )
+                        if prac:
+                            st.session_state.active_practice = prac
+                            st.session_state.scroll_bottom_nonce += 1
+                            st.rerun()
+                        else:
+                            st.warning("Could not generate practice problem right now. Please try again.")
+                    if st.button("Quiz & Cards", icon=":material/quiz:", key=f"act_quiz_{i}"):
+                        with st.spinner("Generating quiz & flashcards…"):
+                            deck = generate_study_deck(
+                                client,
+                                st.session_state.messages,
+                                selected_model=selected_model_id,
+                                level=st.session_state.tutor_level,
+                            )
+                        if deck:
+                            st.session_state.active_quiz_deck = deck
+                            st.session_state.quiz_submitted = False
+                            st.session_state.quiz_answers = {}
+                            st.session_state.flashcard_idx = 0
+                            st.session_state.flashcard_flipped = False
+                            st.session_state.open_quiz_requested = True
+                            st.rerun()
+                        else:
+                            st.warning("Could not create a quiz for this thread yet. Please try again.")
+                    if not plot_specs and st.button("Plot graph", icon=":material/show_chart:", key=f"act_plot_{i}"):
+                        st.session_state.pending_prompt = (
+                            "Plot an annotated graph visualizing the main function, curve, or relationship from that problem using a plot_spec block."
+                        )
+                        st.session_state.scroll_bottom_nonce += 1
+                        st.rerun()
+                    if st.button("Regenerate", icon=":material/refresh:", key=f"act_regen_{i}"):
+                        st.session_state.messages.pop()
+                        if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
+                            last_user = st.session_state.messages.pop()
+                            st.session_state.pending_prompt = last_user["content"]
+                            st.session_state.pending_images = extract_message_images(last_user)
+                            st.session_state.pending_file_context = last_user.get("file_context") or ""
+                            st.session_state.pending_file_names = list(last_user.get("file_names") or [])
+                            st.session_state.scroll_bottom_nonce += 1
+                            st.rerun()
+
+
+if st.session_state.get("active_practice") and not st.session_state.is_generating:
+    def _on_prac_record(**kw):
+        record_mistake_or_practice(_current_user_key(), **kw)
+
+    render_practice_panel(
+        client=client,
+        selected_model=selected_model_id,
+        normalize_fn=normalize_stem_markdown,
+        on_record_result=_on_prac_record,
+    )
+
+stream_placeholder_slot = st.container()
+if st.session_state.messages or st.session_state.get("is_generating"):
+    render_auto_scroll(
+        scroll_nonce=int(st.session_state.get("scroll_bottom_nonce", 0)),
+        is_generating=bool(st.session_state.get("is_generating", False)),
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# CHAT INPUT (Native Streamlit 1.65 attachment + stop mode + rounded pill bar)
+# COMPOSER & STOP BUTTON (Always rendered BEFORE streaming begins!)
 # ══════════════════════════════════════════════════════════════════════════════
-submission = st.chat_input(
-    "Ask STEM Tutor anything, or attach a problem image…",
-    accept_file=True,
-    file_type=["jpg", "jpeg", "png", "webp"],
-    submit_mode="stop",
-    key="stem_chat_input",
-)
-st.html('<div class="gem-disclaimer">STEM Tutor AI can make mistakes. Double-check derivations and code.</div>')
+_is_gen_now = bool(st.session_state.get("is_generating", False))
+with st.bottom:
+    if _is_gen_now:
+        _col_inp, _col_stop = st.columns([6, 1.35], vertical_alignment="center", gap="small")
+        with _col_inp:
+            submission = st.chat_input(
+                "Generating response… click Stop to interrupt",
+                accept_file="multiple",
+                file_type=ALLOWED_UPLOAD_TYPES,
+                disabled=True,
+                key="stem_chat_input",
+            )
+        with _col_stop:
+            st.button(
+                "Stop",
+                icon=":material/stop:",
+                key="stop_generating_btn",
+                type="secondary",
+                width="stretch",
+                on_click=_request_stop_generation,
+            )
+    else:
+        submission = st.chat_input(
+            "Ask STEM Tutor anything, or attach an image, PDF, or code file…"
+            if st.session_state.memory_hydrated
+            else "Restoring saved chats…",
+            accept_file="multiple",
+            file_type=ALLOWED_UPLOAD_TYPES,
+            disabled=not st.session_state.memory_hydrated,
+            key="stem_chat_input",
+        )
+    st.html('<div class="gem-disclaimer">STEM Tutor AI can make mistakes. Double-check derivations and code.</div>')
 
 prompt_text = None
-uploaded_img_bytes = None
+uploaded_images: list[dict] = []
+attached_file_context = ""
+attached_file_names: list[str] = []
 
-if submission:
-    if isinstance(submission, str):
-        prompt_text = submission.strip()
+if not _is_gen_now:
+    if submission:
+        if isinstance(submission, str):
+            prompt_text = submission.strip()
+        else:
+            prompt_text = (submission.text or "").strip()
+            if submission.files:
+                up_res = process_uploaded_files(list(submission.files))
+                for err_msg in up_res["errors"]:
+                    st.error(err_msg)
+                uploaded_images = up_res["images"]
+                attached_file_context = up_res["file_context"]
+                attached_file_names = up_res["file_names"]
+                if not prompt_text and (uploaded_images or attached_file_context):
+                    prompt_text = (
+                        "Please analyze the attached STEM file(s) or image(s) and explain step-by-step."
+                    )
+    elif st.session_state.pending_prompt:
+        prompt_text = st.session_state.pending_prompt
+        uploaded_images = list(st.session_state.pending_images or [])
+        attached_file_context = st.session_state.pending_file_context or ""
+        attached_file_names = list(st.session_state.pending_file_names or [])
+        st.session_state.pending_prompt = None
+        st.session_state.pending_images = []
+        st.session_state.pending_file_context = ""
+        st.session_state.pending_file_names = []
+
+    if prompt_text:
+        user_msg: dict = {"role": "user", "content": prompt_text}
+        if uploaded_images:
+            user_msg["images"] = uploaded_images
+            user_msg["image_bytes"] = uploaded_images[0]["bytes"]
+        if attached_file_context:
+            user_msg["file_context"] = attached_file_context
+        if attached_file_names:
+            user_msg["file_names"] = attached_file_names
+
+        st.session_state.messages.append(user_msg)
+        save_current_conversation()
+
+        turn_id = str(uuid.uuid4())[:10]
+        st.session_state.is_generating = True
+        st.session_state.stop_requested = False
+        st.session_state.partial_response = ""
+        st.session_state.pending_turn_id = turn_id
+        st.session_state.scroll_bottom_nonce += 1
+        st.session_state.generation_request = {
+            "prompt_text": prompt_text,
+            "continue_from_idx": None,
+            "turn_id": turn_id,
+        }
+        st.session_state.streaming_meta = {
+            "continue_from_idx": None,
+            "fallback_from": normalize_selected_model(st.session_state.selected_model),
+        }
+        st.rerun()
+
+
+def _close_stream_handles(iterator_obj, resp_obj) -> None:
+    """Close stream iterator/response cleanly so backend generation stops immediately."""
+    for obj in (iterator_obj, resp_obj):
+        if obj is not None:
+            closer = getattr(obj, "close", None)
+            if callable(closer):
+                try:
+                    closer()
+                except Exception:
+                    pass
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# STREAMING AI RESPONSE (With Stop Support, Fallback, and Post-Stream Images)
+# ══════════════════════════════════════════════════════════════════════════════
+_gen_req = st.session_state.get("generation_request")
+if st.session_state.get("is_generating") and isinstance(_gen_req, dict):
+    _turn_id = _gen_req.get("turn_id") or st.session_state.get("pending_turn_id")
+    _cont_idx = _gen_req.get("continue_from_idx")
+    _req_prompt = str(_gen_req.get("prompt_text") or "")
+
+    if st.session_state.get("stop_requested"):
+        _finalize_stopped_generation()
+        st.rerun()
+
+    if isinstance(_cont_idx, int) and 0 <= _cont_idx < len(st.session_state.messages):
+        _hist_slice = list(st.session_state.messages[: _cont_idx + 1]) + [
+            {
+                "role": "user",
+                "content": (
+                    "Continue your incomplete answer seamlessly from the exact point where it stopped. "
+                    "Do not repeat earlier sentences; complete any unfinished steps, equations, or code."
+                ),
+            }
+        ]
+        contents, _history_meta = build_multimodal_contents(_hist_slice)
     else:
-        prompt_text = (submission.text or "").strip()
-        if submission.files:
-            uploaded_img_bytes = submission.files[0].getvalue()
-            if not prompt_text:
-                prompt_text = "Please analyze this image and solve the STEM problem step-by-step."
-elif st.session_state.pending_prompt:
-    prompt_text = st.session_state.pending_prompt
-    uploaded_img_bytes = st.session_state.pending_image_bytes
-    st.session_state.pending_prompt = None
-    st.session_state.pending_image_bytes = None
+        contents, _history_meta = build_multimodal_contents(st.session_state.messages)
 
-
-# ══════════════════════════════════════════════════════════════════════════════
-# STREAMING AI RESPONSE WITH ORBITAL THINKING ARTWORK
-# ══════════════════════════════════════════════════════════════════════════════
-if prompt_text:
-    user_msg = {"role": "user", "content": prompt_text}
-    if uploaded_img_bytes:
-        user_msg["image_bytes"] = uploaded_img_bytes
-
-    with st.chat_message("user", avatar=USER_AVATAR_SVG):
-        if uploaded_img_bytes:
-            st.image(uploaded_img_bytes, width=260, alt="Attached STEM problem image")
-        st.markdown(prompt_text)
-
-    st.session_state.messages.append(user_msg)
-    save_current_conversation()
-
-    # Build sliding-window conversation context
-    recent_messages = st.session_state.messages[-6:]
-    context_lines = ["Recent conversation context:\n"]
-    for msg in recent_messages[:-1]:
-        speaker = "Student" if msg["role"] == "user" else "Tutor"
-        context_lines.append(f"{speaker}: {msg['content']}\n")
-    context_lines.append(f"Student's New Question: {prompt_text}")
-    context_prompt = "\n".join(context_lines)
-
-    contents: list = []
-    if uploaded_img_bytes:
-        contents.append(Image.open(io.BytesIO(uploaded_img_bytes)))
-    contents.append(context_prompt)
-
-    with st.chat_message("assistant", avatar=_ASSISTANT_AVATAR):
+    with stream_placeholder_slot.chat_message("assistant", avatar=_ASSISTANT_AVATAR):
         thinking_slot = st.empty()
         thinking_slot.html(render_gemini_thinking_artwork("Analyzing your STEM problem…"))
 
@@ -1728,18 +2441,20 @@ if prompt_text:
             active_gem_name,
         )
 
-        priority_models = [
-            st.session_state.get("active_model", "gemini-3.5-flash"),
-            "gemini-3.5-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3-flash-preview",
-            "gemini-2.5-flash",
-        ]
-        seen = set()
-        candidate_models = [m for m in priority_models if not (m in seen or seen.add(m))]
+        chosen_model = normalize_selected_model(st.session_state.selected_model)
+        candidate_models = build_candidate_models(chosen_model)
 
         stream_succeeded = False
+        stopped_by_user = False
+        used_model = chosen_model
+
         for m in candidate_models:
+            if st.session_state.get("stop_requested"):
+                stopped_by_user = True
+                break
+
+            stream_resp = None
+            iterator = None
             try:
                 stream_resp = client.models.generate_content_stream(
                     model=m,
@@ -1749,57 +2464,165 @@ if prompt_text:
                         temperature=0.2,
                     ),
                 )
-
                 iterator = iter(stream_resp)
+                st.session_state.streaming_meta = {
+                    "model_used": m,
+                    "fallback_from": chosen_model,
+                    "is_fallback": m != chosen_model,
+                    "continue_from_idx": _cont_idx,
+                }
+
                 first_text = ""
                 for first_chunk in iterator:
                     if getattr(first_chunk, "text", None):
                         first_text = first_chunk.text
+                        st.session_state.partial_response = first_text
+                        break
+                    if st.session_state.get("stop_requested"):
+                        stopped_by_user = True
                         break
 
+                if st.session_state.get("stop_requested"):
+                    stopped_by_user = True
+                if stopped_by_user:
+                    break
                 if not first_text:
                     continue
 
-                # Replace thinking artwork with normalized live token stream
                 thinking_slot.empty()
                 stream_slot = st.empty()
                 raw_chunks = [first_text]
                 last_render = time.monotonic()
-                stream_slot.markdown(normalize_stem_markdown(first_text, is_streaming=True) + " ▍")
+                preview_clean = strip_image_query_blocks(close_open_markdown_fences(first_text))
+                stream_slot.markdown(normalize_stem_markdown(preview_clean, is_streaming=True) + " ▍")
 
                 for chunk in iterator:
                     txt = getattr(chunk, "text", None)
                     if txt:
                         raw_chunks.append(txt)
+                        cur_raw = "".join(raw_chunks)
+                        st.session_state.partial_response = cur_raw
                         now = time.monotonic()
                         if now - last_render >= 0.06:
+                            preview_md = strip_image_query_blocks(close_open_markdown_fences(cur_raw))
                             stream_slot.markdown(
-                                normalize_stem_markdown("".join(raw_chunks), is_streaming=True) + " ▍"
+                                normalize_stem_markdown(preview_md, is_streaming=True) + " ▍"
                             )
                             last_render = now
+                    if st.session_state.get("stop_requested"):
+                        stopped_by_user = True
+                        break
 
-                response_text = normalize_stem_markdown("".join(raw_chunks), is_streaming=False)
-                stream_slot.markdown(response_text)
-                st.session_state.active_model = m
+                if stopped_by_user or st.session_state.get("stop_requested"):
+                    stopped_by_user = True
+                    break
+
+                response_text = "".join(raw_chunks)
+                final_preview = strip_image_query_blocks(response_text)
+                stream_slot.markdown(normalize_stem_markdown(final_preview, is_streaming=False))
+                used_model = m
                 stream_succeeded = True
                 break
             except Exception as exc:
+                if st.session_state.get("stop_requested"):
+                    stopped_by_user = True
+                    break
                 last_err = exc
                 err_str = str(exc)
                 if any(term in err_str for term in ["503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "demand", "overload"]):
                     time.sleep(0.25)
                 continue
+            finally:
+                _close_stream_handles(iterator, stream_resp)
 
-        if stream_succeeded and response_text:
-            st.session_state.messages.append({"role": "assistant", "content": str(response_text)})
+        if stopped_by_user or st.session_state.get("stop_requested"):
+            # Do NOT invoke fallback models or failed-retry flow on explicit Stop.
+            _finalize_stopped_generation()
+            st.rerun()
+        elif stream_succeeded and response_text:
+            # Finalize turn_id before post-stream image search so late Stop clicks never duplicate.
+            if _turn_id:
+                st.session_state.setdefault("finalized_turn_ids", set()).add(_turn_id)
+
+            combined_raw = response_text
+            if isinstance(_cont_idx, int) and 0 <= _cont_idx < len(st.session_state.messages):
+                prev_body = str(st.session_state.messages[_cont_idx].get("content") or "").rstrip()
+                combined_raw = f"{prev_body}\n{response_text}".strip()
+
+            # Prefer generated visual_aids plot_specs over web images whenever a graph/plot was generated
+            _, has_plots = extract_plot_specs(combined_raw)
+            _, parsed_img_queries = extract_image_queries(combined_raw)
+            eff_prompt = _req_prompt
+            if not eff_prompt:
+                for m_prev in reversed(st.session_state.messages):
+                    if m_prev.get("role") == "user" and m_prev.get("content"):
+                        eff_prompt = m_prev["content"]
+                        break
+
+            fetched_rel_images: list[dict] = []
+            if not st.session_state.get("hide_images", False) and not has_plots:
+                if not parsed_img_queries:
+                    parsed_img_queries = auto_extract_image_queries(
+                        client, eff_prompt, combined_raw, model_id=used_model
+                    )
+                if parsed_img_queries:
+                    img_skel = st.empty()
+                    img_skel.caption("Finding helpful visual diagrams & images…")
+                    fetched_rel_images = fetch_relevant_images(parsed_img_queries)
+                    img_skel.empty()
+
+            st.session_state.last_used_model = used_model
+            is_fb = used_model != chosen_model
+
+            if isinstance(_cont_idx, int) and 0 <= _cont_idx < len(st.session_state.messages):
+                target_msg = st.session_state.messages[_cont_idx]
+                target_msg["content"] = combined_raw
+                target_msg["stopped"] = False
+                target_msg["model_used"] = used_model
+                if fetched_rel_images:
+                    target_msg["relevant_images"] = fetched_rel_images
+            else:
+                new_asst_msg: dict = {
+                    "role": "assistant",
+                    "content": str(combined_raw),
+                    "stopped": False,
+                    "model_used": used_model,
+                    "fallback_from": chosen_model,
+                    "is_fallback": is_fb,
+                }
+                if fetched_rel_images:
+                    new_asst_msg["relevant_images"] = fetched_rel_images
+                st.session_state.messages.append(new_asst_msg)
+                subj_tag = chat_memory.infer_subject_tag(
+                    _req_prompt,
+                    st.session_state.messages,
+                    fallback=st.session_state.subject_focus,
+                )
+                record_problem_solved(_current_user_key(), subj_tag)
+
+            st.session_state.is_generating = False
+            st.session_state.stop_requested = False
+            st.session_state.partial_response = ""
+            st.session_state.pending_turn_id = None
+            st.session_state.generation_request = None
+            st.session_state.streaming_meta = {}
+            st.session_state.scroll_bottom_nonce += 1
             save_current_conversation()
             st.rerun()
         else:
             thinking_slot.empty()
-            if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
-                st.session_state.messages.pop()
+            st.session_state.is_generating = False
+            st.session_state.stop_requested = False
+            st.session_state.partial_response = ""
+            st.session_state.pending_turn_id = None
+            st.session_state.generation_request = None
+            st.session_state.streaming_meta = {}
+
+            if isinstance(_cont_idx, int):
+                st.warning(format_friendly_api_error(last_err))
+            elif st.session_state.messages and st.session_state.messages[-1].get("role") == "user":
+                # Keep user message + attached images/files in history and mark failed for inline Retry
+                st.session_state.messages[-1]["failed"] = True
+                st.session_state.messages[-1]["error_msg"] = format_friendly_api_error(last_err)
                 save_current_conversation()
-            st.error(
-                f"The AI service is temporarily busy or could not reach the model ({last_err}). "
-                "Please try sending your question again."
-            )
+                st.rerun()

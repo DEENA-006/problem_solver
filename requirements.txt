@@ -2,3 +2,7 @@ streamlit>=1.65.0
 python-dotenv
 google-genai
 pillow
+psycopg[binary]
+pymupdf
+plotly
+fpdf2
